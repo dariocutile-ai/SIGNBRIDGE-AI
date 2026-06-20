@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192" role="img" aria-label="SignBridge AI">
+  <rect width="192" height="192" rx="44" fill="#0d1117"/>
+  <circle cx="96" cy="96" r="74" fill="#00c4a0" opacity="0.16"/>
+  <path d="M52 116V78c0-6 4-10 10-10s10 4 10 10v27h5V58c0-6 4-10 10-10s10 4 10 10v47h5V68c0-6 4-10 10-10s10 4 10 10v40h5V82c0-6 4-10 10-10s10 4 10 10v35c0 30-18 49-48 49H86c-12 0-22-4-30-12l-18-18c-4-4-4-10 0-14s10-4 14 0l12 12v-18H52Z" fill="#00c4a0"/>
+  <text x="96" y="105" text-anchor="middle" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="46" font-weight="900" fill="#0d1117">SB</text>
+</svg>

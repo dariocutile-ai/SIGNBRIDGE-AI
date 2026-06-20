@@ -1,0 +1,62 @@
+/* ========================================================================= */
+/* 1. IMPORTACIÓN DEL NÚCLEO DE TAILWIND V4                                  */
+/* Con esta simple línea se carga todo el motor de Tailwind CSS.             */
+/* ========================================================================= */
+@import "tailwindcss";
+
+/* ========================================================================= */
+/* 2. CONFIGURACIÓN DEL TEMA (THEME)                                         */
+/* Aquí definimos colores personalizados o tipografías para Tailwind.        */
+/* ========================================================================= */
+@theme {
+  --color-signbridge-dark: #020617; /* Fondo oscuro institucional */
+  --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
+}
+
+/* ========================================================================= */
+/* 3. ESTILOS GLOBALES BASE                                                  */
+/* Estilos puros de CSS que afectan a toda la página.                        */
+/* ========================================================================= */
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--color-signbridge-dark);
+  color: white;
+  font-family: var(--font-sans);
+  /* Previene que la página haga "bounce" en los bordes en navegadores modernos */
+  overscroll-behavior-y: none; 
+}
+
+/* ========================================================================= */
+/* 4. MEJORAS DE UI/UX (SCROLLBARS INSTITUCIONALES)                          */
+/* Reemplaza la barra de desplazamiento fea de Windows por una estilo iOS.   */
+/* ========================================================================= */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.3); /* slate-900 transparente */
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(56, 189, 248, 0.4); /* sky-400 transparente */
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(56, 189, 248, 0.8); /* sky-400 al pasar el mouse */
+}

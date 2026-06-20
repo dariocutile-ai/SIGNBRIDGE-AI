@@ -1,0 +1,29 @@
+version: '3.9'
+
+services:
+  signbridge-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    ports:
+      - "8080:8080"
+    environment:
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-cambia-esto-en-produccion}
+      SIGNBRIDGE_CORS_ORIGINS: http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173,http://127.0.0.1:3000
+    volumes:
+      - ./datos_senas.csv:/app/datos_senas.csv
+      - ./modelo.pkl:/app/modelo.pkl
+      - ./scaler.pkl:/app/scaler.pkl
+      - ./model_info.json:/app/model_info.json
+      - ./logs:/app/logs
+    restart: unless-stopped
+
+  signbridge-web:
+    build:
+      context: ./signbridge-web
+      dockerfile: Dockerfile.web
+    ports:
+      - "3000:80"
+    depends_on:
+      - signbridge-api
+    restart: unless-stopped

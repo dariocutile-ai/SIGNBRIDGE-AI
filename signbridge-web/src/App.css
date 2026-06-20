@@ -1,0 +1,557 @@
+.app-shell {
+  background:
+    linear-gradient(180deg, rgba(15, 23, 42, 0.92), rgba(2, 6, 23, 0.98)),
+    radial-gradient(circle at 12% 10%, rgba(14, 165, 233, 0.12), transparent 28%),
+    radial-gradient(circle at 88% 18%, rgba(16, 185, 129, 0.1), transparent 24%);
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100vh;
+  max-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  overflow-x: clip;
+}
+
+:root {
+  --app-header-height: 72px;
+  --app-main-gap: 16px;
+  --app-main-vertical-padding: 40px;
+  --camera-controls-height: 252px;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.topbar {
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(2, 6, 23, 0.78);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.28);
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.brand-mark {
+  background: linear-gradient(135deg, #38bdf8, #10b981);
+  box-shadow: 0 0 28px rgba(14, 165, 233, 0.24);
+}
+
+.panel-surface {
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.92), rgba(15, 23, 42, 0.82));
+  box-shadow: 0 18px 54px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(10px);
+}
+
+.control-button {
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(15, 23, 42, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  transition: transform 160ms ease, border-color 160ms ease, background 160ms ease, color 160ms ease;
+}
+
+.control-button:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(30, 41, 59, 0.84);
+  transform: translateY(-1px);
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.75rem;
+}
+
+.status-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+}
+
+.video-frame {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04),
+    0 28px 80px rgba(0, 0, 0, 0.35);
+}
+
+.subtle-grid {
+  background-image:
+    linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+.btn-glass {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-glass::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 -80%;
+  width: 55%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.16), transparent);
+  transform: skewX(-18deg);
+  transition: left 560ms ease;
+  pointer-events: none;
+}
+
+.btn-glass:hover::before {
+  left: 125%;
+}
+
+.app-main {
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+  padding: 20px;
+  gap: var(--app-main-gap);
+}
+
+.app-main-with-nav {
+  padding-left: 124px;
+}
+
+.app-stage {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  gap: var(--app-main-gap);
+}
+
+.camera-panel-root {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.camera-panel-kiosk {
+  --app-header-height: 0px;
+}
+
+.camera-workflow-translate,
+.camera-workflow-review {
+  --camera-controls-height: 252px;
+}
+
+.camera-workflow-capture,
+.camera-workflow-train {
+  --camera-controls-height: 330px;
+}
+
+.camera-workflow-academy {
+  --camera-controls-height: 220px;
+}
+
+.camera-video-frame {
+  flex: 1 1 auto;
+  height: calc(100vh - var(--app-header-height) - var(--camera-controls-height) - var(--app-main-vertical-padding));
+  height: calc(100dvh - var(--app-header-height) - var(--camera-controls-height) - var(--app-main-vertical-padding));
+  min-height: 200px;
+  max-height: 100%;
+}
+
+.camera-status-grid,
+.camera-controls {
+  min-height: 0;
+}
+
+.desktop-chat-panel {
+  display: flex;
+  flex: 0 0 32%;
+  min-width: 360px;
+  max-width: 470px;
+  height: 100%;
+  min-height: 0;
+}
+
+.desktop-chat-panel-focused {
+  flex: 1 1 100%;
+  min-width: 0;
+  max-width: none;
+}
+
+.chat-panel-root {
+  min-width: 0;
+}
+
+.workflow-sidebar {
+  position: fixed;
+  z-index: 20;
+  left: 20px;
+  top: 92px;
+  bottom: 20px;
+  width: 88px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 1rem;
+  background: rgba(2, 6, 23, 0.72);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(18px);
+}
+
+.workflow-nav-item {
+  display: flex;
+  width: 100%;
+  height: 62px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgb(30, 41, 59);
+  border-radius: 0.75rem;
+  background: rgba(15, 23, 42, 0.7);
+  color: rgb(148, 163, 184);
+  font-size: 10px;
+  font-weight: 900;
+  transition: border-color 160ms ease, background 160ms ease, color 160ms ease;
+}
+
+.workflow-nav-item:hover {
+  border-color: rgba(14, 165, 233, 0.45);
+  color: white;
+}
+
+.workflow-nav-item-active {
+  border-color: rgb(56, 189, 248);
+  background: rgb(14, 165, 233);
+  color: rgb(15, 23, 42);
+}
+
+.workflow-nav-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-bottom: 0.25rem;
+}
+
+.workflow-sidebar-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.workflow-tool-button {
+  display: inline-flex;
+  width: 2.25rem;
+  height: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.75rem;
+}
+
+.workflow-bottom-nav,
+.chat-drawer-toggle {
+  display: none;
+}
+
+.chat-drawer-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+}
+
+.api-offline-banner {
+  position: fixed;
+  top: calc(var(--app-header-height) + 10px);
+  left: 50%;
+  z-index: 45;
+  transform: translateX(-50%);
+  border: 1px solid rgba(251, 113, 133, 0.36);
+  border-radius: 999px;
+  background: rgba(127, 29, 29, 0.9);
+  box-shadow: 0 18px 42px rgba(127, 29, 29, 0.3);
+  color: rgb(255, 228, 230);
+  padding: 9px 16px;
+  font-size: 13px;
+  font-weight: 900;
+  backdrop-filter: blur(12px);
+}
+
+.install-prompt-card {
+  position: fixed;
+  top: calc(var(--app-header-height) + 12px);
+  right: 18px;
+  z-index: 44;
+  display: flex;
+  max-width: min(360px, calc(100vw - 32px));
+  align-items: center;
+  gap: 10px;
+  border: 1px solid rgba(0, 196, 160, 0.36);
+  border-radius: 16px;
+  background: rgba(13, 17, 23, 0.92);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.32);
+  color: white;
+  padding: 10px;
+  backdrop-filter: blur(14px);
+}
+
+.install-prompt-icon {
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: rgba(0, 196, 160, 0.16);
+  color: #00c4a0;
+}
+
+.install-prompt-action {
+  border-radius: 12px;
+  background: #00c4a0;
+  color: #0d1117;
+  padding: 9px 12px;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.install-prompt-ios {
+  color: rgb(226, 232, 240);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.install-prompt-close {
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: rgb(203, 213, 225);
+}
+
+.chat-drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(8px);
+}
+
+.chat-drawer-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(440px, 92vw);
+  padding: 16px;
+}
+
+@media (min-width: 768px) and (max-width: 1279.98px) {
+  :root {
+    --app-main-vertical-padding: 32px;
+  }
+
+  .app-main {
+    padding: 16px 16px 16px 92px;
+  }
+
+  .workflow-sidebar {
+    left: 16px;
+    top: 88px;
+    bottom: 16px;
+    width: 60px;
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .workflow-nav-item {
+    width: 44px;
+    height: 52px;
+  }
+
+  .workflow-nav-icon {
+    width: 1.35rem;
+    height: 1.35rem;
+    margin-bottom: 0;
+  }
+
+  .workflow-nav-label {
+    display: none;
+  }
+
+  .workflow-tool-button {
+    width: 42px;
+    height: 42px;
+  }
+
+  .desktop-chat-panel {
+    display: none;
+  }
+
+  .chat-drawer-toggle {
+    position: fixed;
+    top: calc(var(--app-header-height) + 76px);
+    right: 24px;
+    z-index: 35;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    border-radius: 999px;
+    background: rgb(14, 165, 233);
+    color: rgb(15, 23, 42);
+    padding: 12px 16px;
+    font-size: 14px;
+    font-weight: 900;
+    box-shadow: 0 18px 38px rgba(14, 165, 233, 0.32);
+  }
+}
+
+@media (max-width: 767.98px) {
+  :root {
+    --app-main-vertical-padding: calc(112px + env(safe-area-inset-bottom));
+    --camera-controls-height: 284px;
+  }
+
+  .app-main {
+    padding: 10px 10px calc(84px + env(safe-area-inset-bottom)) 10px;
+  }
+
+  .workflow-sidebar {
+    display: none;
+  }
+
+  .workflow-bottom-nav {
+    position: fixed;
+    right: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    left: 8px;
+    z-index: 35;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+    min-height: 66px;
+    padding: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 18px;
+    background: rgba(2, 6, 23, 0.88);
+    box-shadow: 0 -16px 44px rgba(0, 0, 0, 0.34);
+    backdrop-filter: blur(18px);
+  }
+
+  .workflow-bottom-item {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    border: 1px solid transparent;
+    border-radius: 14px;
+    color: rgb(148, 163, 184);
+    font-size: 10px;
+    font-weight: 900;
+  }
+
+  .workflow-bottom-item-active {
+    border-color: rgba(56, 189, 248, 0.7);
+    background: rgb(14, 165, 233);
+    color: rgb(15, 23, 42);
+  }
+
+  .workflow-bottom-item span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .desktop-chat-panel {
+    display: none;
+  }
+
+  .chat-drawer-toggle {
+    position: fixed;
+    top: calc(var(--app-header-height) + 78px);
+    right: 14px;
+    z-index: 35;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    border-radius: 999px;
+    background: rgb(14, 165, 233);
+    color: rgb(15, 23, 42);
+    padding: 11px 14px;
+    font-size: 13px;
+    font-weight: 900;
+    box-shadow: 0 18px 38px rgba(14, 165, 233, 0.32);
+  }
+
+  .chat-drawer-panel {
+    width: 100%;
+    padding: 10px;
+  }
+
+  .api-offline-banner {
+    top: calc(var(--app-header-height) + 6px);
+    width: calc(100vw - 24px);
+    text-align: center;
+    font-size: 12px;
+  }
+
+  .install-prompt-card {
+    top: calc(var(--app-header-height) + 46px);
+    right: 12px;
+    left: 12px;
+    max-width: none;
+  }
+
+  .camera-status-grid {
+    gap: 6px;
+  }
+
+  .camera-status-card {
+    min-width: 0;
+    padding: 8px !important;
+  }
+
+  .camera-status-card p:first-child {
+    overflow: hidden;
+    font-size: 8px;
+    line-height: 1.1;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .camera-status-card p:nth-child(2) {
+    font-size: 1rem;
+    line-height: 1.2;
+  }
+
+  .camera-controls {
+    gap: 8px;
+  }
+
+  .camera-controls .grid {
+    gap: 8px;
+  }
+
+  .camera-controls button {
+    min-height: 40px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    font-size: 13px;
+  }
+}

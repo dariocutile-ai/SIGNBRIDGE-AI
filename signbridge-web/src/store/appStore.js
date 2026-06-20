@@ -1,0 +1,54 @@
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+
+export const DEFAULT_SETTINGS = {
+  confidence_threshold: 70,
+  predict_interval: 120,
+  hand_mode: 2,
+  stable_window: 3,
+  theme: 'general',
+  high_contrast: false,
+  language: 'es',
+  font_size: 'normal',
+  muted: false,
+  tts_voice: 'female',
+  tts_rate: 1,
+  voice_enabled: true,
+  ai_provider: 'auto',
+  ai_model: '',
+  offline_mode: false,
+  idle_timeout: 60000,
+  auto_send_buffer: true,
+  show_landmarks: true,
+  show_fps: false,
+  log_predictions: true,
+};
+
+export const useAppStore = create(
+  persist(
+    (set, get) => ({
+      settings: DEFAULT_SETTINGS,
+      apiStatus: false,
+      modelStatus: null,
+      systemMetrics: null,
+      cameraTelemetry: {
+        active: false,
+        hands: 0,
+        confidence: 0,
+        mode: 'IDLE',
+        sampleCount: 0,
+      },
+      setSettings: (settings) => set({ settings: { ...get().settings, ...settings } }),
+      replaceSettings: (settings) => set({ settings: { ...DEFAULT_SETTINGS, ...settings } }),
+      setApiStatus: (apiStatus) => set({ apiStatus }),
+      setModelStatus: (modelStatus) => set({ modelStatus }),
+      setSystemMetrics: (systemMetrics) => set({ systemMetrics }),
+      setCameraTelemetry: (cameraTelemetry) => set({ cameraTelemetry }),
+    }),
+    {
+      name: 'signbridge-app-store',
+      partialize: (state) => ({ settings: state.settings }),
+    },
+  ),
+);
+

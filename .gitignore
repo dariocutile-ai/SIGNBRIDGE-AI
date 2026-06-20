@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Local runtime data
+logs/
+*.log
+datos_senas.csv
+modelo.pkl
+scaler.pkl
+model_info.json
+*.bak
+models_history/
+
+# Node / frontend
+signbridge-web/node_modules/
+signbridge-web/dist/
+signbridge-web/dist-ssr/
+signbridge-web/dev-dist/
+signbridge-web/*.local
+
+# Environment files
+.env
+.env.*
+!.env.example
+!signbridge-web/.env.example
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
