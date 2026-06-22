@@ -36,3 +36,24 @@ signbridge-web/*.local
 .DS_Store
 Thumbs.db
 
+# Tauri / Rust builds
+signbridge-web/src-tauri/target/
+signbridge-web/src-tauri/binaries/
+*.exe
+*.pkg
+
+# Rust build artifacts
+target/
+
+# builds pesados
+build/
+dist/
+target/
+
+# Tauri / Rust
+signbridge-web/src-tauri/binaries/
+signbridge-web/src-tauri/target/
+
+# ejecutables
+*.exe
+*.pkg
