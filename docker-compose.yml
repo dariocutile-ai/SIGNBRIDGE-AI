@@ -1,29 +1,44 @@
-version: '3.9'
-
 services:
   signbridge-api:
     build:
       context: .
       dockerfile: Dockerfile.api
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
+    env_file:
+      - .env
     environment:
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-cambia-esto-en-produccion}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}
+      SIGNBRIDGE_OPERATOR_HASHES: ${SIGNBRIDGE_OPERATOR_HASHES:?Set SIGNBRIDGE_OPERATOR_HASHES in .env}
+      SIGNBRIDGE_MODEL_INTEGRITY_KEY: ${SIGNBRIDGE_MODEL_INTEGRITY_KEY:?Set SIGNBRIDGE_MODEL_INTEGRITY_KEY in .env}
+      SIGNBRIDGE_HOST: 0.0.0.0
+      SIGNBRIDGE_DATA_DIR: /app/data
+      SIGNBRIDGE_LOG_DIR: /app/data/logs
+      SIGNBRIDGE_ALLOW_EXTERNAL_AI: ${SIGNBRIDGE_ALLOW_EXTERNAL_AI:-false}
       SIGNBRIDGE_CORS_ORIGINS: http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173,http://127.0.0.1:3000
     volumes:
-      - ./datos_senas.csv:/app/datos_senas.csv
-      - ./modelo.pkl:/app/modelo.pkl
-      - ./scaler.pkl:/app/scaler.pkl
-      - ./model_info.json:/app/model_info.json
-      - ./logs:/app/logs
+      - signbridge-data:/app/data
+      - ./datos_senas.csv:/app/seed/datos_senas.csv:ro
+      - ./modelo.pkl:/app/seed/modelo.pkl:ro
+      - ./modelo.keras:/app/seed/modelo.keras:ro
+      - ./scaler.pkl:/app/seed/scaler.pkl:ro
+      - ./model_info.json:/app/seed/model_info.json:ro
+      - ./signbridge.sqlite3:/app/seed/signbridge.sqlite3:ro
+      - ./models_history:/app/seed/models_history:ro
     restart: unless-stopped
 
   signbridge-web:
     build:
       context: ./signbridge-web
       dockerfile: Dockerfile.web
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://127.0.0.1:8080}
     ports:
-      - "3000:80"
+      - "127.0.0.1:3000:80"
     depends_on:
-      - signbridge-api
+      signbridge-api:
+        condition: service_healthy
     restart: unless-stopped
+
+volumes:
+  signbridge-data:

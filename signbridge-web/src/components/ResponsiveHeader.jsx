@@ -38,9 +38,11 @@ const DesktopActionButton = ({ item }) => {
     <button
       type="button"
       onClick={item.onSelect}
-      title={item.title || item.label}
+      data-header-action={item.id}
+      data-active={item.active ? 'true' : 'false'}
+      title={item.description || item.title || item.label}
       aria-label={item.label}
-      className={`relative inline-flex h-11 max-w-[148px] shrink-0 touch-manipulation items-center justify-center gap-2 overflow-hidden rounded-xl border px-2.5 text-[13px] font-black transition-all duration-200 2xl:max-w-[178px] 2xl:px-3 2xl:text-sm ${getVariantClass(item.variant, item.active)}`}
+      className={`header-action-button relative inline-flex h-11 max-w-[148px] shrink-0 touch-manipulation items-center justify-center gap-2 overflow-hidden rounded-xl border px-2.5 text-[13px] font-bold transition-all duration-200 2xl:max-w-[178px] 2xl:px-3 2xl:text-sm ${getVariantClass(item.variant, item.active)}`}
     >
       {Icon && <Icon className="h-4 w-4 shrink-0" />}
       <span className={`${item.hideLabelOnXl ? 'hidden 2xl:inline' : 'inline'} min-w-0 truncate`}>
@@ -129,7 +131,7 @@ const ResponsiveHeader = ({
               <Hand className="h-5 w-5" />
             </div>
             <div className="min-w-0">
-              <h1 className="truncate text-lg font-black tracking-tight text-white sm:text-2xl">SignBridge AI</h1>
+              <h1 className="truncate text-lg font-extrabold tracking-tight text-white sm:text-2xl">SignBridge AI</h1>
               <span className="hidden text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500 2xl:block">
                 Traducción LSBO asistida
               </span>
@@ -145,7 +147,7 @@ const ResponsiveHeader = ({
               <span className="2xl:hidden">Local</span>
             </div>
 
-            <nav className="hidden min-w-0 items-center justify-end gap-1.5 xl:flex" aria-label="Acciones principales">
+            <nav className="topbar-actions hidden min-w-0 items-center justify-end gap-1 xl:flex" aria-label="Acciones principales">
               {desktopActions.map((item) => (
                 <DesktopActionButton key={item.id} item={item} />
               ))}

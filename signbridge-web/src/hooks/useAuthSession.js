@@ -1,44 +1,21 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { apiService } from '../services/api';
 
 export const useAuthSession = () => {
-  const [isAuthenticated, setIsAuthenticated] = useState(() => Boolean(localStorage.getItem('signbridge_token')));
-  const [operator, setOperator] = useState(() => localStorage.getItem('signbridge_operator') || '');
-  const [sessionStartedAt] = useState(() => new Date().toLocaleString('es-BO'));
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [operator, setOperator] = useState('');
+  const [sessionStartedAt, setSessionStartedAt] = useState('');
 
-  useEffect(() => {
-    if (!localStorage.getItem('signbridge_token')) return undefined;
-    let cancelled = false;
-
-    apiService.getOperatorProfile()
-      .then((profile) => {
-        if (cancelled) return;
-        const currentOperator = profile.operator || profile.username || localStorage.getItem('signbridge_operator') || 'admin';
-        localStorage.setItem('signbridge_operator', currentOperator);
-        setOperator(currentOperator);
-        setIsAuthenticated(true);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        localStorage.removeItem('signbridge_token');
-        localStorage.removeItem('signbridge_operator');
-        setOperator('');
-        setIsAuthenticated(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const handleLogin = (loggedOperator) => {
+  const handleLogin = (loggedOperator, token) => {
+    apiService.setSessionToken(token);
     setOperator(loggedOperator);
+    setSessionStartedAt(new Date().toLocaleString());
     setIsAuthenticated(true);
   };
 
   const handleLogout = () => {
-    localStorage.removeItem('signbridge_token');
-    localStorage.removeItem('signbridge_operator');
+    apiService.clearSession();
+    setOperator('');
     setIsAuthenticated(false);
   };
 

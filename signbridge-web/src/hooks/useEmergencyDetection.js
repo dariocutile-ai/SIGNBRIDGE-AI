@@ -1,10 +1,11 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { utils } from '../utils/helpers';
 
 const CRITICAL_WORDS = ['AYUDA', 'DOLOR', 'ROBO', 'SANGRE', 'EMERGENCIA', 'HELP', 'PAIN', 'EMERGENCY', 'POLICIA'];
 
-export const useEmergencyDetection = ({ isMuted, operator }) => {
+export const useEmergencyDetection = ({ isMuted }) => {
   const [isEmergency, setIsEmergency] = useState(false);
+  const alertTimeoutRef = useRef(null);
 
   const triggerTriageNLP = useCallback((text) => {
     const textUpper = text.toUpperCase();
@@ -13,13 +14,16 @@ export const useEmergencyDetection = ({ isMuted, operator }) => {
     setIsEmergency(true);
     utils.playSound('alarm', isMuted);
     navigator.vibrate?.([500, 200, 500]);
-    localStorage.setItem('signbridge_last_emergency', JSON.stringify({
-      text,
-      timestamp: new Date().toISOString(),
-      operator,
-    }));
-    setTimeout(() => setIsEmergency(false), 8000);
-  }, [isMuted, operator]);
+    if (alertTimeoutRef.current) clearTimeout(alertTimeoutRef.current);
+    alertTimeoutRef.current = setTimeout(() => {
+      alertTimeoutRef.current = null;
+      setIsEmergency(false);
+    }, 8000);
+  }, [isMuted]);
+
+  useEffect(() => () => {
+    if (alertTimeoutRef.current) clearTimeout(alertTimeoutRef.current);
+  }, []);
 
   return { isEmergency, triggerTriageNLP };
 };

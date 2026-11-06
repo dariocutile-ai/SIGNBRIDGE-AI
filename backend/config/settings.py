@@ -22,7 +22,7 @@ def load_settings(data_dir: Path, log_dir: Path) -> SignBridgeSettings:
         "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000",
     )
     return SignBridgeSettings(
-        host=os.getenv("SIGNBRIDGE_HOST", "0.0.0.0"),
+        host=os.getenv("SIGNBRIDGE_HOST", "127.0.0.1"),
         port=int(os.getenv("SIGNBRIDGE_PORT", "8080")),
         log_level=os.getenv("SIGNBRIDGE_LOG_LEVEL", "INFO").upper(),
         data_dir=data_dir,

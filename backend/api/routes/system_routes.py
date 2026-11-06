@@ -1,19 +1,11 @@
 import asyncio
+import json
 
 from fastapi import APIRouter, HTTPException, Request, WebSocket
 
+from backend.security.auth import get_websocket_token, require_request_operator
+
 router = APIRouter()
-
-
-def require_request_operator(request: Request) -> str:
-    auth_decoder = getattr(request.app.state, "decode_operator_token", None)
-    authorization = request.headers.get("authorization", "")
-    token = ""
-    if authorization.lower().startswith("bearer "):
-        token = authorization.split(" ", 1)[1].strip()
-    if auth_decoder and auth_decoder(token):
-        return token
-    raise HTTPException(status_code=401, detail="Token de operador invalido o expirado.")
 
 
 @router.get("/settings")
@@ -25,10 +17,23 @@ def get_settings(request: Request):
 @router.put("/settings")
 async def update_settings(request: Request):
     require_request_operator(request)
-    payload = await request.json()
+    body_buffer = bytearray()
+    async for chunk in request.stream():
+        body_buffer.extend(chunk)
+        if len(body_buffer) > 8192:
+            raise HTTPException(status_code=413, detail="La solicitud de configuración es demasiado grande.")
+    try:
+        payload = json.loads(bytes(body_buffer) or b"{}")
+    except json.JSONDecodeError:
+        raise HTTPException(status_code=400, detail="El JSON de configuración no es válido.") from None
     if not isinstance(payload, dict):
         raise HTTPException(status_code=422, detail="El payload de configuracion debe ser un objeto.")
-    return request.app.state.settings_service.update_app_settings(payload)
+    service = request.app.state.settings_service
+    previous = service.get_app_settings().get("allow_external_ai", False)
+    updated = service.update_app_settings(payload)
+    if updated.get("allow_external_ai", False) != previous:
+        request.app.state.ai_router.cache.clear()
+    return updated
 
 
 @router.get("/system/metrics")
@@ -39,13 +44,13 @@ def system_metrics(request: Request):
 
 @router.websocket("/ws/metrics")
 async def websocket_metrics(websocket: WebSocket):
-    token = websocket.query_params.get("token")
+    token, selected_subprotocol = get_websocket_token(websocket)
     auth_decoder = getattr(websocket.app.state, "decode_operator_token", None)
-    if auth_decoder and not auth_decoder(token):
+    if not auth_decoder or not auth_decoder(token):
         await websocket.close(code=1008, reason="Token de operador invalido o expirado.")
         return
 
-    await websocket.accept()
+    await websocket.accept(subprotocol=selected_subprotocol)
     interval = getattr(websocket.app.state.settings, "metrics_interval_seconds", 2.0)
     try:
         while True:
@@ -55,4 +60,5 @@ async def websocket_metrics(websocket: WebSocket):
             })
             await asyncio.sleep(interval)
     except Exception:
+        websocket.app.state.logger.exception("Metrics WebSocket failed")
         return

@@ -1,17 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Gauge, Pause, Play, RotateCcw } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { getCompleteSignAsset, getFingerspellingCharacters, normalizePhraseKey } from '../utils/signAssets';
 
-const WORD_GIFS = {
-  HOLA: '/assets/senas/HOLA.gif',
-};
-
-const onlyLetters = (text) => text.toUpperCase().replace(/[^A-ZÑ ]/g, '').split('');
-
-const SignAvatar = ({ text = '', onComplete }) => {
-  const chars = useMemo(() => onlyLetters(text), [text]);
-  const normalized = text.trim().toUpperCase();
-  const wordGif = WORD_GIFS[normalized];
+const SignAvatar = ({ text = '', onComplete, appLanguage = 'es' }) => {
+  const chars = useMemo(() => getFingerspellingCharacters(text), [text]);
+  const normalized = normalizePhraseKey(text);
+  const wordGif = getCompleteSignAsset(text);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [letterDelay, setLetterDelay] = useState(700);
   const [isPaused, setIsPaused] = useState(false);
@@ -32,7 +27,9 @@ const SignAvatar = ({ text = '', onComplete }) => {
   }, [chars.length, currentIndex, isPaused, letterDelay, onComplete, wordGif]);
 
   const currentChar = chars[currentIndex] || '';
-  const imageSrc = wordGif || (currentChar.trim() ? `/assets/senas/${currentChar}.png` : null);
+  const hasCurrentLetterAsset = currentChar.trim() && currentChar !== '\u00D1';
+  const imageSrc = wordGif || (hasCurrentLetterAsset ? `/assets/senas/${currentChar}.png` : null);
+  const missingLetterAsset = currentChar === '\u00D1';
   const progress = wordGif ? 100 : chars.length ? ((currentIndex + 1) / chars.length) * 100 : 0;
 
   const repeat = () => {
@@ -45,10 +42,12 @@ const SignAvatar = ({ text = '', onComplete }) => {
       <div className="flex items-center justify-between border-b border-slate-700 bg-slate-800/80 px-3 py-2">
         <div className="flex items-center gap-2">
           <Gauge className="h-3.5 w-3.5 text-purple-400" />
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Módulo Avatar LSBO</span>
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            {appLanguage === 'en' ? 'LSBO sign viewer' : 'Visualizador de se\u00f1as LSBO'}
+          </span>
         </div>
         <span className="rounded border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 font-mono text-[9px] text-emerald-400">
-          REPRODUCIENDO
+          {wordGif ? (appLanguage === 'en' ? 'SIGN' : 'SE\u00d1A') : (appLanguage === 'en' ? 'FINGERSPELLING' : 'DELETREO')}
         </span>
       </div>
 
@@ -59,15 +58,19 @@ const SignAvatar = ({ text = '', onComplete }) => {
               <motion.img
                 key={`${imageSrc}-${currentIndex}`}
                 src={imageSrc}
-                alt={wordGif ? normalized : currentChar}
+                alt={wordGif ? ((appLanguage === 'en' ? 'Sign for ' : 'Se\u00f1a de ') + normalized) : ((appLanguage === 'en' ? 'Manual alphabet letter ' : 'Letra del alfabeto manual ') + currentChar)}
                 initial={{ opacity: 0, scale: 0.92 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.92 }}
                 className="h-full max-h-32 w-full object-contain"
               />
             ) : (
-              <motion.div key="blank" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-xs font-bold text-slate-500">
-                Sin imagen de seña
+              <motion.div key="blank" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="px-3 text-center text-xs font-bold text-slate-400">
+                {missingLetterAsset
+                  ? (appLanguage === 'en' ? 'No local image is available for \u00d1.' : 'No hay una imagen local disponible para la letra \u00d1.')
+                  : currentChar === ' '
+                    ? (appLanguage === 'en' ? 'Word break' : 'Separaci\u00f3n entre palabras')
+                    : (appLanguage === 'en' ? 'No local sign image is available.' : 'No hay una imagen de se\u00f1a local disponible.')}
               </motion.div>
             )}
           </AnimatePresence>
@@ -90,7 +93,7 @@ const SignAvatar = ({ text = '', onComplete }) => {
                       : 'bg-slate-800 text-slate-500'
                 }`}
               >
-                {char === ' ' ? '·' : char}
+                {char === ' ' ? '\u00B7' : char}
               </span>
             ))}
           </div>

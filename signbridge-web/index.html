@@ -13,7 +13,73 @@
     <title>SignBridge AI</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main style="min-height:100vh;display:grid;place-items:center;background:#020617;color:#e2e8f0;font:600 16px system-ui,sans-serif">
+        Iniciando SignBridge…
+      </main>
+    </div>
+    <script>
+      (() => {
+        let diagnosticsActive = true;
+        const showStartupError = (message) => {
+          const root = document.getElementById('root');
+          if (!root || root.querySelector('[data-startup-error]')) return;
+
+          const panel = document.createElement('main');
+          panel.dataset.startupError = 'true';
+          panel.style.cssText = 'min-height:100vh;display:grid;place-items:center;padding:24px;background:#020617;color:#e2e8f0;font:16px system-ui,sans-serif';
+
+          const card = document.createElement('section');
+          card.style.cssText = 'width:min(100%,720px);padding:28px;border:1px solid #334155;border-radius:18px;background:#0f172a';
+
+          const title = document.createElement('h1');
+          title.textContent = 'No se pudo cargar la interfaz';
+          title.style.cssText = 'margin:0 0 12px;color:#fda4af;font-size:22px';
+
+          const detail = document.createElement('pre');
+          detail.textContent = message || 'Error desconocido al iniciar la aplicación.';
+          detail.style.cssText = 'overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;border-radius:10px;background:#020617;color:#f8fafc';
+
+          const reload = document.createElement('button');
+          reload.type = 'button';
+          reload.textContent = 'Recargar aplicación';
+          reload.style.cssText = 'padding:10px 16px;border:0;border-radius:10px;background:#0ea5e9;color:#082f49;font-weight:700;cursor:pointer';
+          reload.addEventListener('click', () => window.location.reload());
+
+          card.append(title, detail, reload);
+          panel.append(card);
+          root.replaceChildren(panel);
+        };
+
+        const handleStartupError = (event) => {
+          window.setTimeout(() => {
+            if (!diagnosticsActive) return;
+            const message = event.error?.stack || event.error?.message || event.message || event.target?.src || 'Error al cargar un recurso de la interfaz.';
+            if (String(message).includes('@vite/client') || String(message).includes("reading 'send'")) return;
+            showStartupError(String(message));
+          }, 0);
+        };
+
+        const handleStartupRejection = (event) => {
+          window.setTimeout(() => {
+            if (!diagnosticsActive) return;
+            const reason = event.reason;
+            const msg = reason?.stack || reason?.message || String(reason);
+            if (String(msg).includes('@vite/client') || String(msg).includes("reading 'send'")) return;
+            showStartupError(msg);
+          }, 0);
+        };
+
+        window.addEventListener('error', handleStartupError);
+        window.addEventListener('unhandledrejection', handleStartupRejection);
+        window.__signBridgeStopStartupDiagnostics = () => {
+          diagnosticsActive = false;
+          window.removeEventListener('error', handleStartupError);
+          window.removeEventListener('unhandledrejection', handleStartupRejection);
+          delete window.__signBridgeStopStartupDiagnostics;
+        };
+      })();
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

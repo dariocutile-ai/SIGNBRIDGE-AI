@@ -7,7 +7,7 @@ class AIService:
         self.sign_context_manager = sign_context_manager
         self.sqlite_store = sqlite_store
 
-    async def chat(self, payload) -> dict[str, Any]:
+    async def chat(self, payload, *, allow_external: bool = False) -> dict[str, Any]:
         result = await self.ai_router.generate(
             user_text=payload.message,
             profile=payload.profile,
@@ -16,6 +16,7 @@ class AIService:
             session_id=payload.session_id,
             context=payload.context,
             use_cache=payload.use_cache,
+            allow_external=allow_external,
         )
         self.sqlite_store.record_metric(
             "ai_chat",

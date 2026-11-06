@@ -28,6 +28,10 @@ export const useBackendSettings = (enabled = true) => {
       const saved = await apiService.updateSettings(nextSettings);
       replaceSettings(saved);
       return saved;
+    } catch (error) {
+      const serverSettings = await apiService.getSettings().catch(() => null);
+      if (serverSettings) replaceSettings(serverSettings);
+      throw error;
     } finally {
       setSaving(false);
     }

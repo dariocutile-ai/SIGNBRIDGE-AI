@@ -1,5 +1,4 @@
 ﻿import { lazy, Suspense, useState, useEffect, useCallback } from 'react';
-import ChatPanel from './components/ChatPanel';
 import LoginScreen from './components/LoginScreen'; 
 import LandingPage from './components/LandingPage';
 import OnboardingWizard from './components/OnboardingWizard';
@@ -19,13 +18,14 @@ import { useMediaPipeScripts } from './hooks/useMediaPipeScripts';
 import AppShell from './components/layout/AppShell';
 import MainWorkspace from './components/layout/MainWorkspace';
 import WorkflowSidebar from './components/layout/WorkflowSidebar';
-import { LayoutDashboard, ShieldCheck, MonitorSmartphone, XCircle, Building2, BookOpen, Eye, Globe, Moon, Hand, Wifi, WifiOff, Camera, MessageSquare, Database, GraduationCap, ClipboardCheck, Settings, Bell, UserCircle, PlayCircle } from 'lucide-react'; 
+import { LayoutDashboard, ShieldCheck, MonitorSmartphone, XCircle, Building2, BookOpen, Eye, Globe, Moon, Hand, Wifi, WifiOff, Camera, MessageSquare, Database, GraduationCap, ClipboardCheck, Settings, Bell, UserCircle, PlayCircle, Activity } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const DashboardPanel = lazy(() => import('./components/DashboardPanel'));
 const DictionaryPanel = lazy(() => import('./components/DictionaryPanel'));
 const ProfilePanel = lazy(() => import('./components/ProfilePanel'));
 const SettingsPanel = lazy(() => import('./components/SettingsPanel'));
+const ChatPanel = lazy(() => import('./components/ChatPanel'));
 
 // ==========================================
 // APLICACIÓN PRINCIPAL
@@ -58,9 +58,9 @@ const App = () => {
   const cameraTelemetry = useAppStore((state) => state.cameraTelemetry);
   const setCameraTelemetry = useAppStore((state) => state.setCameraTelemetry);
   const { settings: appSettings, updateSettings } = useBackendSettings(isAuthenticated);
-  const scriptsLoaded = useMediaPipeScripts(isAuthenticated);
+  const { loaded: scriptsLoaded, error: scriptsError, retry: retryMediaPipe } = useMediaPipeScripts(isAuthenticated);
   const { isIdle, resetIdleTimer } = useIdleMode(appSettings.idle_timeout);
-  const { isEmergency, triggerTriageNLP } = useEmergencyDetection({ isMuted, operator });
+  const { isEmergency, triggerTriageNLP } = useEmergencyDetection({ isMuted });
   useMetricsSocket(isAuthenticated && apiStatus);
 
   useEffect(() => {
@@ -86,6 +86,13 @@ const App = () => {
     setIndustryContext(appSettings.theme);
   }, [appSettings.high_contrast, appSettings.language, appSettings.muted, appSettings.theme]);
 
+  useEffect(() => {
+    document.documentElement.dataset.fontSize = appSettings.font_size || 'normal';
+    return () => {
+      delete document.documentElement.dataset.fontSize;
+    };
+  }, [appSettings.font_size]);
+
 
   useEffect(() => {
     if (!isAuthenticated || !apiStatus) return;
@@ -108,7 +115,7 @@ const App = () => {
 
   const handleSignDetected = (sign) => {
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    setChatLog(prev => [...prev, { role: 'seña', msg: `[Traducción visual LSBO] ${sign}`, time: timeStr }]);
+    setChatLog(prev => [...prev, { role: 'seña', msg: `[Clasificación de señas; secuencia provisional] ${sign}`, time: timeStr }]);
     setNewPredictionsCount((count) => Math.min(99, count + 1));
     triggerTriageNLP(sign); 
     if (!isMuted) utils.speakText(sign, isMuted);
@@ -150,19 +157,32 @@ const App = () => {
   };
 
   const handleSettingsChange = async (nextSettings) => {
-    updateSettings(nextSettings).catch(() => {});
+    const externalPermissionChanged = nextSettings.allow_external_ai !== appSettings.allow_external_ai;
+    updateSettings(nextSettings).catch(() => {
+      if (externalPermissionChanged) {
+        window.alert('No se pudo guardar el permiso para proveedores externos. Se conservará la configuración previa.');
+      }
+    });
     setHighContrast(nextSettings.high_contrast);
     setAppLanguage(nextSettings.language);
     setIsMuted(nextSettings.muted);
     setIndustryContext(nextSettings.theme);
   };
 
-  const handleSettingsAction = (action) => {
+  const handleSettingsAction = async (action) => {
     if (action === 'export_session') {
       const text = chatLog.map((entry) => `[${entry.time}] ${entry.role}: ${entry.msg}`).join('\n');
       navigator.clipboard?.writeText(text);
     }
-    if (action === 'clear_logs') setChatLog([]);
+    if (action === 'clear_chat_memory') {
+      if (!window.confirm('Se borrará de forma permanente la memoria guardada de las conversaciones. ¿Continuar?')) return;
+      try {
+        await apiService.clearAIHistory();
+        setChatLog([]);
+      } catch {
+        window.alert('No se pudo borrar la memoria del chat. No se modificó el historial guardado.');
+      }
+    }
   };
 
   const openResponsiveMenu = useCallback(() => setMobileMenuOpen(true), []);
@@ -177,8 +197,9 @@ const App = () => {
   const headerContrastClass = highContrast ? 'bg-black border-b-4 border-yellow-400' : 'bg-slate-900/80 backdrop-blur-md border-b border-slate-800';
   const textContrastClass = highContrast ? 'text-yellow-400 drop-shadow-[0_0_2px_rgba(0,0,0,1)]' : 'text-slate-200';
   const workflowItems = [
-    { id: 'translate', label: 'Traducir', icon: MessageSquare, helper: 'Cámara + frase' },
+    { id: 'translate', label: 'Reconocer', icon: MessageSquare, helper: 'Seña aislada + secuencia provisional' },
     { id: 'capture', label: 'Capturar', icon: Camera, helper: 'Nueva seña' },
+    { id: 'dynamic', label: 'Seña dinámica', icon: Activity, helper: 'Reconocer movimiento' },
     { id: 'train', label: 'Entrenar', icon: Database, helper: 'Modelo local' },
     { id: 'academy', label: 'Academia', icon: GraduationCap, helper: 'Práctica guiada' },
     { id: 'review', label: 'Revisión', icon: ClipboardCheck, helper: 'Calidad' },
@@ -193,7 +214,7 @@ const App = () => {
       ...prev,
       {
         role: 'seña',
-        msg: '[Traducción visual LSBO] HOLA AYUDA GRACIAS',
+        msg: '[Ejemplo sin validación gramatical] HOLA AYUDA GRACIAS',
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       },
     ]);
@@ -299,7 +320,7 @@ const App = () => {
         {
           id: 'demo',
           label: 'Modo Demo',
-          description: 'Agregar una traducción de prueba al chat',
+          description: 'Agregar un ejemplo de etiquetas reconocidas al chat',
           icon: PlayCircle,
           variant: 'info',
           onSelect: addDemoTranslation,
@@ -408,7 +429,7 @@ const App = () => {
                 ['Activa cámara', cameraTelemetry.active],
                 ['Captura 2+ señas', (modelStatus?.dataset_classes || 0) >= 2],
                 ['Entrena modelo', modelStatus?.ready],
-                ['Inicia traducción', activeWorkflow === 'translate' && cameraTelemetry.mode === 'PREDICTING'],
+                ['Inicia reconocimiento', activeWorkflow === 'translate' && cameraTelemetry.mode === 'PREDICTING'],
               ].map(([label, ok], index) => (
                 <div key={label} className={`rounded-lg border px-3 py-2 text-xs font-bold ${ok ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-200' : 'border-slate-700 bg-slate-900/70 text-slate-400'}`}>
                   {index + 1}. {label}
@@ -446,8 +467,8 @@ const App = () => {
           <div className="pointer-events-auto absolute left-1/2 top-5 z-40 flex -translate-x-1/2 flex-col items-center gap-2 rounded-2xl border border-rose-300/40 bg-rose-950/90 p-4 text-center shadow-2xl backdrop-blur-xl sm:flex-row">
             <Bell className="h-6 w-6 text-rose-200" />
             <div>
-              <p className="text-sm font-black uppercase tracking-wide text-white">Emergencia detectada</p>
-              <p className="text-xs text-rose-100/80">AYUDA, DOLOR, POLICIA u otra palabra crítica.</p>
+              <p className="text-sm font-black uppercase tracking-wide text-white">Posible seña de alerta; verifica el mensaje</p>
+              <p className="text-xs text-rose-100/80">La alerta se basa en etiquetas del clasificador y no confirma una emergencia.</p>
             </div>
             <a href="tel:110" className="rounded-xl bg-white px-4 py-2 text-sm font-black text-rose-700">Llamar 110</a>
             <a href="https://wa.me/?text=Persona%20sorda%20necesita%20ayuda%20en%20mi%20ubicacion" target="_blank" rel="noreferrer" className="rounded-xl border border-white/20 px-4 py-2 text-sm font-black text-white">WhatsApp</a>
@@ -470,6 +491,8 @@ const App = () => {
           onTelemetry={setCameraTelemetry}
           onWorkflowChange={setActiveWorkflow}
           scriptsLoaded={scriptsLoaded}
+          scriptsError={scriptsError}
+          onRetryMediaPipe={retryMediaPipe}
           setChatLog={setChatLog}
           setFocusMode={setFocusMode}
           setIsLocked={setIsLocked}
@@ -489,6 +512,7 @@ const App = () => {
               exit={{ x: '100%' }}
               transition={{ type: 'spring', damping: 28, stiffness: 260 }}
             >
+              <Suspense fallback={<div className="flex h-full items-center justify-center text-sm font-semibold text-slate-300" role="status">Cargando chat…</div>}>
               <ChatPanel
                 apiStatus={apiStatus}
                 chatLog={chatLog}
@@ -505,6 +529,7 @@ const App = () => {
                 isDrawer
                 onClose={() => setChatDrawerOpen(false)}
               />
+              </Suspense>
             </motion.aside>
           </motion.div>
         )}

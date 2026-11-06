@@ -6,14 +6,17 @@ import logging
 import os
 import pickle
 import shutil
+import tempfile
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import List, Tuple
 
 import numpy as np
+from backend.ai.training_pipeline import prepare_training_data
+from backend.security.model_integrity import create_artifact_integrity
 
 
 ALLOWED_LANDMARK_LENGTHS = {63, 126}
@@ -29,25 +32,35 @@ class ModelManager:
         model_file: str = "modelo.pkl",
         scaler_file: str = "scaler.pkl",
         tensorflow_model_file: str | None = None,
+        integrity_key: str | None = None,
     ) -> None:
         self.csv_file = csv_file
         self.model_file = model_file
         self.scaler_file = scaler_file
         self.tensorflow_model_file = tensorflow_model_file or str(Path(model_file).with_suffix(".keras"))
         self.metadata_file = "model_info.json"
-        self.log_file = "system_ai.log"
+        self.log_file = str(Path(model_file).parent / "logs" / "model_training.log")
         self.history_dir = "models_history"
+        self.integrity_key = integrity_key if integrity_key is not None else os.getenv("SIGNBRIDGE_MODEL_INTEGRITY_KEY", "")
         self.file_lock = threading.Lock()
         self._setup_logging()
 
     def _setup_logging(self) -> None:
-        self.logger = logging.getLogger("SignBridge_AI")
+        logger_id = hashlib.sha256(str(Path(self.log_file).resolve()).encode("utf-8")).hexdigest()[:12]
+        self.logger = logging.getLogger(f"SignBridge_AI.{logger_id}")
         self.logger.setLevel(logging.INFO)
+        self.logger.propagate = False
 
         if not self.logger.handlers:
+            Path(self.log_file).parent.mkdir(parents=True, exist_ok=True)
             handler = RotatingFileHandler(self.log_file, maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8")
             handler.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(message)s"))
             self.logger.addHandler(handler)
+
+    def close(self) -> None:
+        for handler in list(self.logger.handlers):
+            self.logger.removeHandler(handler)
+            handler.close()
 
     def _generate_file_hash(self, filepath: str) -> str:
         hasher = hashlib.sha256()
@@ -57,10 +70,12 @@ class ModelManager:
                 for child in sorted(p for p in path.rglob("*") if p.is_file()):
                     hasher.update(str(child.relative_to(path)).encode("utf-8"))
                     with open(child, "rb") as f:
-                        hasher.update(f.read())
+                        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                            hasher.update(chunk)
             else:
                 with open(path, "rb") as f:
-                    hasher.update(f.read())
+                    for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                        hasher.update(chunk)
             return hasher.hexdigest()
         except Exception as exc:
             self.logger.error(f"Error al generar SHA-256 para {filepath}: {exc}")
@@ -103,10 +118,10 @@ class ModelManager:
             except Exception as exc:
                 self.logger.error(f"Error al guardar datos en CSV: {exc}")
 
-    def _create_backups(self) -> None:
+    def _create_backups(self) -> bool:
         try:
             if not any(os.path.exists(filepath) for filepath in self._managed_artifacts()):
-                return
+                return True
 
             for filepath in self._managed_artifacts():
                 if os.path.exists(filepath):
@@ -121,8 +136,42 @@ class ModelManager:
                     self._copy_artifact(filepath, os.path.join(backup_folder, os.path.basename(filepath)))
 
             self.logger.info(f"Versionado de modelos creado en: {backup_folder}")
+            return True
         except Exception as exc:
-            self.logger.warning(f"No se pudo crear el versionado de seguridad: {exc}")
+            self.logger.exception("Could not create the model backup before replacement.")
+            return False
+
+    @staticmethod
+    def _atomic_pickle_dump(value, filepath: str) -> None:
+        target = Path(filepath)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temporary_path = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp", delete=False) as stream:
+                temporary_path = Path(stream.name)
+                pickle.dump(value, stream)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary_path, target)
+        finally:
+            if temporary_path and temporary_path.exists():
+                temporary_path.unlink()
+
+    @staticmethod
+    def _atomic_json_dump(value: dict, filepath: str) -> None:
+        target = Path(filepath)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temporary_path = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=target.parent, prefix=f".{target.name}.", suffix=".tmp", delete=False) as stream:
+                temporary_path = Path(stream.name)
+                json.dump(value, stream, indent=2, ensure_ascii=False)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary_path, target)
+        finally:
+            if temporary_path and temporary_path.exists():
+                temporary_path.unlink()
 
     def restore_backup(self) -> Tuple[bool, str]:
         with self.file_lock:
@@ -194,8 +243,10 @@ class ModelManager:
     def _train_tensorflow_model(
         self,
         X_train,
+        X_validation,
         X_test,
         y_train,
+        y_validation,
         y_test,
         X,
         y,
@@ -203,7 +254,8 @@ class ModelManager:
         y_combined,
         scaler,
         removed_anomalies: int,
-        previous_accuracy: float,
+        raw_train_samples: int,
+        dataset_sha256: str,
         start_time: float,
     ) -> Tuple[bool, str]:
         try:
@@ -224,13 +276,10 @@ class ModelManager:
         labels_sorted = sorted(np.unique(y_combined).tolist())
         encoder = LabelEncoder()
         encoder.fit(labels_sorted)
-        y_train_encoded = encoder.transform(y_train)
-        y_test_encoded = encoder.transform(y_test)
-
         class_weights = compute_class_weight(
             class_weight="balanced",
             classes=np.arange(len(labels_sorted)),
-            y=y_train_encoded,
+            y=encoder.transform(y_train),
         )
         class_weight_map = {index: float(weight) for index, weight in enumerate(class_weights)}
 
@@ -254,8 +303,8 @@ class ModelManager:
 
         history = model.fit(
             X_train,
-            y_train_encoded,
-            validation_data=(X_test, y_test_encoded),
+            encoder.transform(y_train),
+            validation_data=(X_validation, encoder.transform(y_validation)),
             epochs=epochs,
             batch_size=batch_size,
             callbacks=callbacks,
@@ -266,26 +315,27 @@ class ModelManager:
         probabilities = model.predict(X_test, verbose=0)
         y_pred = encoder.inverse_transform(np.argmax(probabilities, axis=1))
         accuracy = accuracy_score(y_test, y_pred) * 100
-        degradation = previous_accuracy - accuracy
-        if previous_accuracy > 0 and degradation > 5.0:
-            return (
-                False,
-                f"Entrenamiento abortado: el nuevo modelo TensorFlow ({accuracy:.2f}%) baja {degradation:.2f}% frente al anterior ({previous_accuracy:.2f}%).",
-            )
 
         report_dict = classification_report(y_test, y_pred, output_dict=True, zero_division=0)
         matrix = confusion_matrix(y_test, y_pred, labels=labels_sorted).tolist()
 
-        self._create_backups()
-        model.save(self.tensorflow_model_file)
-        with open(self.scaler_file, "wb") as f:
-            pickle.dump(scaler, f)
+        if not self._create_backups():
+            return False, "No se pudo respaldar el modelo activo; no se reemplazó ningún artefacto."
+        model_path = Path(self.tensorflow_model_file)
+        model_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary_model = model_path.with_name(f".{model_path.stem}.pending.keras")
+        try:
+            model.save(temporary_model)
+            os.replace(temporary_model, model_path)
+        finally:
+            if temporary_model.exists():
+                temporary_model.unlink()
+        self._atomic_pickle_dump(scaler, self.scaler_file)
 
         training_seconds = round(time.time() - start_time, 2)
         best_val_accuracy = max(history.history.get("val_accuracy", [0.0]))
         metadata = {
-            "trained_at": datetime.now().isoformat(timespec="seconds"),
-            "fecha_entrenamiento": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "trained_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "algorithm": "tensorflow",
             "model_backend": "tensorflow",
             "model_type": "TensorFlowKeras",
@@ -300,7 +350,9 @@ class ModelManager:
             "precision_global_porcentaje": round(float(accuracy), 2),
             "validation_accuracy_percent": round(float(best_val_accuracy) * 100, 2),
             "test_samples": int(len(y_test)),
-            "train_samples": int(len(y_train)),
+            "train_samples": int(raw_train_samples),
+            "validation_samples": int(len(y_validation)),
+            "train_augmented_samples": int(len(y_train)),
             "training_seconds": training_seconds,
             "tiempo_entrenamiento_segundos": training_seconds,
             "removed_anomalies": removed_anomalies,
@@ -309,38 +361,41 @@ class ModelManager:
             "confusion_matrix": {"labels": labels_sorted, "matrix": matrix},
             "important_landmarks": {},
             "model_state": "Activo y seguro",
+            "dataset_sha256": dataset_sha256,
+            "evaluation_method": "Entrenamiento, validacion y prueba estratificados sobre muestras originales; aumento y escalado ajustado solo en entrenamiento.",
+            "evaluation_status": "holdout_provisional_single_signer_metadata_unavailable",
+            "test_is_external": False,
             "training_config": {
                 "epochs_requested": epochs,
                 "epochs_completed": len(history.history.get("loss", [])),
                 "batch_size": batch_size,
                 "early_stopping": True,
                 "reduce_lr_on_plateau": True,
+                "augmentation_factor": 4,
+                "validation_fraction_of_training_and_validation": round(len(y_validation) / (len(y_validation) + raw_train_samples), 4),
             },
             "seguridad_firmas": {
                 "tensorflow_model_sha256": self._generate_file_hash(self.tensorflow_model_file),
                 "scaler_sha256": self._generate_file_hash(self.scaler_file),
             },
         }
-        with open(self.metadata_file, "w", encoding="utf-8") as f:
-            json.dump(metadata, f, indent=2, ensure_ascii=False)
+        metadata["artifact_integrity"] = create_artifact_integrity(
+            {"model": self.tensorflow_model_file, "scaler": self.scaler_file},
+            self.integrity_key,
+        )
+        self._atomic_json_dump(metadata, self.metadata_file)
 
         self.logger.info(f"Entrenamiento TensorFlow completado en {training_seconds}s. Precision: {accuracy:.2f}%.")
         return True, f"Modelo TensorFlow entrenado con {len(y)} muestras y precision {accuracy:.2f}%."
 
-    def _previous_accuracy(self) -> float:
-        if not os.path.exists(self.metadata_file):
-            return 0.0
-
-        try:
-            with open(self.metadata_file, "r", encoding="utf-8") as f:
-                old_meta = json.load(f)
-            return float(old_meta.get("precision_global_porcentaje") or old_meta.get("accuracy_percent") or 0.0)
-        except Exception as exc:
-            self.logger.warning(f"No se pudo leer la precision anterior: {exc}")
-            return 0.0
-
     def train_model(self, algorithm: str = "random_forest") -> Tuple[bool, str]:
         with self.file_lock:
+            if (
+                not self.integrity_key
+                or len(self.integrity_key.encode("utf-8")) < 32
+                or self.integrity_key.upper().startswith(("REPLACE_", "CHANGE_ME", "TODO"))
+            ):
+                return False, "Configure SIGNBRIDGE_MODEL_INTEGRITY_KEY antes de entrenar o sustituir modelos."
             if algorithm not in MODEL_REGISTRY:
                 return False, f"Algoritmo no valido. Opciones: {', '.join(sorted(MODEL_REGISTRY))}."
 
@@ -349,14 +404,13 @@ class ModelManager:
 
             self.logger.info(f"Iniciando entrenamiento con algoritmo={algorithm}.")
             start_time = time.time()
-            previous_accuracy = self._previous_accuracy()
+            dataset_sha256 = self._generate_file_hash(self.csv_file)
+            if dataset_sha256 == "HASH_ERROR":
+                return False, "No se pudo verificar la integridad del dataset; no se inició el entrenamiento."
 
             try:
                 import pandas as pd
-                from sklearn.ensemble import IsolationForest
                 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
-                from sklearn.model_selection import train_test_split
-                from sklearn.preprocessing import StandardScaler
 
                 data = pd.read_csv(self.csv_file).dropna()
                 if data.empty or data.shape[1] < 2:
@@ -384,33 +438,21 @@ class ModelManager:
                 if len(np.unique(y)) < 2:
                     return False, "Se necesitan al menos 2 senas validas para entrenar."
 
-                removed_anomalies = 0
-                if len(X) >= 20:
-                    iso_forest = IsolationForest(contamination=0.05, random_state=42, n_jobs=-1)
-                    valid_samples = iso_forest.fit_predict(X) != -1
-                    removed_anomalies = int((~valid_samples).sum())
-                    X = X[valid_samples]
-                    y = y[valid_samples]
-
-                noise = np.random.default_rng(42).normal(0, 0.002, X.shape).astype(np.float32)
-                X_combined = np.vstack((X, X + noise, X * 1.05, X * 0.95))
-                y_combined = np.concatenate((y, y, y, y))
-
-                scaler = StandardScaler()
-                X_scaled = scaler.fit_transform(X_combined)
-                X_train, X_test, y_train, y_test = train_test_split(
-                    X_scaled,
-                    y_combined,
-                    test_size=0.2,
-                    random_state=42,
-                    stratify=y_combined,
-                )
+                prepared = prepare_training_data(X, y, include_validation=algorithm == "tensorflow")
+                X_train, X_test = prepared.X_train, prepared.X_test
+                y_train, y_test = prepared.y_train, prepared.y_test
+                scaler = prepared.scaler
+                removed_anomalies = prepared.removed_anomalies
+                X_combined, y_combined = X_train, y_train
+                raw_train_samples = int(len(prepared.train_indices))
 
                 if algorithm == "tensorflow":
                     return self._train_tensorflow_model(
                         X_train,
+                        prepared.X_validation,
                         X_test,
                         y_train,
+                        prepared.y_validation,
                         y_test,
                         X,
                         y,
@@ -418,7 +460,8 @@ class ModelManager:
                         y_combined,
                         scaler,
                         removed_anomalies,
-                        previous_accuracy,
+                        raw_train_samples,
+                        dataset_sha256,
                         start_time,
                     )
 
@@ -429,12 +472,6 @@ class ModelManager:
 
                 y_pred = model.predict(X_test)
                 accuracy = accuracy_score(y_test, y_pred) * 100
-                degradation = previous_accuracy - accuracy
-                if previous_accuracy > 0 and degradation > 5.0:
-                    return (
-                        False,
-                        f"Entrenamiento abortado: el nuevo modelo ({accuracy:.2f}%) baja {degradation:.2f}% frente al anterior ({previous_accuracy:.2f}%).",
-                    )
 
                 labels_sorted = sorted(pd.Series(y_combined).unique().tolist())
                 report_dict = classification_report(y_test, y_pred, output_dict=True, zero_division=0)
@@ -446,30 +483,30 @@ class ModelManager:
                     top_indices = np.argsort(importances)[-5:][::-1]
                     top_features_xai = {f"Landmark_{i}": round(float(importances[i]), 4) for i in top_indices}
 
-                self._create_backups()
-                with open(self.model_file, "wb") as f:
-                    pickle.dump(model, f)
-                with open(self.scaler_file, "wb") as f:
-                    pickle.dump(scaler, f)
+                if not self._create_backups():
+                    return False, "No se pudo respaldar el modelo activo; no se reemplazó ningún artefacto."
+                self._atomic_pickle_dump(model, self.model_file)
+                self._atomic_pickle_dump(scaler, self.scaler_file)
 
                 training_seconds = round(time.time() - start_time, 2)
                 metadata = {
-                    "trained_at": datetime.now().isoformat(timespec="seconds"),
-                    "fecha_entrenamiento": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    "trained_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                     "algorithm": algorithm,
                     "model_backend": "sklearn",
                     "model_type": type(model).__name__,
                     "model_file": self.model_file,
                     "features": int(X.shape[1]),
                     "samples": int(len(y)),
-                    "processed_samples": int(len(X_combined)),
+                    "processed_samples": int(len(y_combined)),
                     "classes": labels_sorted,
                     "class_counts": pd.Series(y).value_counts().to_dict(),
                     "accuracy": round(float(accuracy) / 100, 4),
                     "accuracy_percent": round(float(accuracy), 2),
                     "precision_global_porcentaje": round(float(accuracy), 2),
                     "test_samples": int(len(y_test)),
-                    "train_samples": int(len(y_train)),
+                    "train_samples": raw_train_samples,
+                    "validation_samples": int(len(prepared.validation_indices)),
+                    "train_augmented_samples": int(len(y_train)),
                     "training_seconds": training_seconds,
                     "tiempo_entrenamiento_segundos": training_seconds,
                     "removed_anomalies": removed_anomalies,
@@ -478,31 +515,51 @@ class ModelManager:
                     "confusion_matrix": {"labels": labels_sorted, "matrix": matrix},
                     "important_landmarks": top_features_xai,
                     "model_state": "Activo y seguro",
+                    "dataset_sha256": dataset_sha256,
+                    "evaluation_method": "Estratificada 80/20 sobre muestras originales; aumento y escalado solo en entrenamiento.",
+                    "evaluation_status": "holdout_provisional_single_signer_metadata_unavailable",
+                    "test_is_external": False,
+                    "training_config": {
+                        "augmentation_factor": prepared.augmentation_factor,
+                        "augmentation_scope": "training_only",
+                        "random_state": 42,
+                    },
                     "seguridad_firmas": {
                         "modelo_sha256": self._generate_file_hash(self.model_file),
                         "scaler_sha256": self._generate_file_hash(self.scaler_file),
                     },
                 }
-                with open(self.metadata_file, "w", encoding="utf-8") as f:
-                    json.dump(metadata, f, indent=2, ensure_ascii=False)
+                metadata["artifact_integrity"] = create_artifact_integrity(
+                    {"model": self.model_file, "scaler": self.scaler_file},
+                    self.integrity_key,
+                )
+                self._atomic_json_dump(metadata, self.metadata_file)
 
                 self.logger.info(f"Entrenamiento completado en {training_seconds}s. Precision: {accuracy:.2f}%.")
                 return True, f"Modelo {algorithm} entrenado con {len(y)} muestras y precision {accuracy:.2f}%."
             except Exception as exc:
-                self.logger.error(f"Error critico en entrenamiento: {exc}")
-                return False, f"Error critico en entrenamiento: {exc}"
+                self.logger.exception("Model training failed")
+                return False, "El entrenamiento falló. Revise el registro local del backend."
             finally:
                 gc.collect()
 
     def reset_data(self) -> Tuple[bool, str]:
-        self.logger.info("Iniciando reseteo total del sistema.")
+        self.logger.info("Iniciando el restablecimiento del dataset y los modelos activos.")
         with self.file_lock:
             try:
-                for filepath in (self.csv_file, *self._managed_artifacts()):
+                active_files = [Path(self.csv_file), *(Path(item) for item in self._managed_artifacts())]
+                existing_files = [path for path in active_files if path.exists()]
+                backup_dir = None
+                if existing_files:
+                    backup_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+                    backup_dir = Path(self.csv_file).parent / "reset_backups" / backup_id
+                    backup_dir.mkdir(parents=True, exist_ok=False)
+                    for filepath in existing_files:
+                        self._copy_artifact(str(filepath), str(backup_dir / filepath.name))
+
+                for filepath in active_files:
                     self._remove_artifact(filepath)
-                for filepath in (artifact + ".bak" for artifact in self._managed_artifacts()):
-                    self._remove_artifact(filepath)
-                return True, "Base de datos, modelos y copias de seguridad eliminados."
-            except Exception as exc:
-                self.logger.error(f"Error al limpiar datos: {exc}")
-                return False, f"Error al limpiar datos: {exc}"
+                return True, f"Dataset y modelos activos restablecidos; respaldo: {backup_dir.name if backup_dir else 'no necesario'}."
+            except Exception:
+                self.logger.exception("Dataset/model reset failed")
+                return False, "No se pudo restablecer el dataset y los modelos activos."

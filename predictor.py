@@ -1,19 +1,30 @@
 import json
+import logging
 import os
 import pickle
 from pathlib import Path
 
 import numpy as np
+from backend.security.model_integrity import verify_artifact_integrity
 
 
 class SignPredictor:
     """Carga el modelo una sola vez y ejecuta inferencia en tiempo real."""
 
-    def __init__(self, model_file="modelo.pkl", scaler_file="scaler.pkl", metadata_file="model_info.json", tensorflow_model_file=None):
+    def __init__(
+        self,
+        model_file="modelo.pkl",
+        scaler_file="scaler.pkl",
+        metadata_file="model_info.json",
+        tensorflow_model_file=None,
+        integrity_key=None,
+    ):
         self.model_file = Path(model_file)
         self.scaler_file = Path(scaler_file) if scaler_file else None
         self.metadata_file = Path(metadata_file) if metadata_file else None
         self.tensorflow_model_file = Path(tensorflow_model_file) if tensorflow_model_file else self.model_file.with_suffix(".keras")
+        self.integrity_key = integrity_key if integrity_key is not None else os.getenv("SIGNBRIDGE_MODEL_INTEGRITY_KEY", "")
+        self.logger = logging.getLogger("signbridge.predictor")
         self.model = None
         self.scaler = None
         self.expected_features = None
@@ -37,6 +48,18 @@ class SignPredictor:
             with open(self.scaler_file, "rb") as f:
                 self.scaler = pickle.load(f)
 
+    def _verified_artifacts(self, metadata, model_path):
+        paths = {"model": model_path}
+        if self.scaler_file and self.scaler_file.is_file():
+            paths["scaler"] = self.scaler_file
+        if "scaler" not in paths:
+            self.logger.warning("Model loading refused because the matching scaler is missing.")
+            return False
+        if not verify_artifact_integrity(metadata, paths, self.integrity_key):
+            self.logger.error("Model loading refused: artifact signature is missing, invalid, or mismatched.")
+            return False
+        return True
+
     def _load_tensorflow_model(self, metadata):
         if not self.tensorflow_model_file.is_file():
             return False
@@ -45,7 +68,10 @@ class SignPredictor:
             os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
             import tensorflow as tf
 
-            self.model = tf.keras.models.load_model(self.tensorflow_model_file)
+            if not self._verified_artifacts(metadata, self.tensorflow_model_file):
+                return False
+
+            self.model = tf.keras.models.load_model(self.tensorflow_model_file, safe_mode=True)
             self._load_scaler()
             self.classes_ = np.array(metadata.get("classes") or [], dtype=object)
             self.expected_features = metadata.get("features")
@@ -59,8 +85,8 @@ class SignPredictor:
             self.model_backend = "tensorflow"
             self.active_model_file = self.tensorflow_model_file
             return True
-        except Exception as exc:
-            print(f"Error cargando el modelo TensorFlow: {exc}")
+        except Exception:
+            self.logger.exception("TensorFlow model could not be loaded.")
             self.model = None
             self.scaler = None
             self.expected_features = None
@@ -91,6 +117,8 @@ class SignPredictor:
         try:
             if not self.model_file.is_file():
                 return False
+            if not self._verified_artifacts(metadata, self.model_file):
+                return False
 
             with open(self.model_file, "rb") as f:
                 self.model = pickle.load(f)
@@ -104,8 +132,8 @@ class SignPredictor:
             self.model_backend = "sklearn"
             self.active_model_file = self.model_file
             return True
-        except Exception as exc:
-            print(f"Error cargando el modelo de prediccion: {exc}")
+        except Exception:
+            self.logger.exception("Sklearn model could not be loaded.")
             self.model = None
             self.scaler = None
             self.expected_features = None

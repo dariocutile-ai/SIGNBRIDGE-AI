@@ -1,16 +1,28 @@
 FROM python:3.11-slim
 
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    SIGNBRIDGE_HOST=0.0.0.0 \
+    SIGNBRIDGE_DATA_DIR=/app/data \
+    SIGNBRIDGE_LOG_DIR=/app/data/logs
+
 WORKDIR /app
 
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt \
+    && groupadd --system signbridge \
+    && useradd --system --gid signbridge --home-dir /app --shell /usr/sbin/nologin signbridge \
+    && mkdir -p /app/data /app/data/logs \
+    && chown -R signbridge:signbridge /app
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY --chown=signbridge:signbridge api_server.py ai_assistant.py model_manager.py predictor.py ./
+COPY --chown=signbridge:signbridge backend ./backend
+COPY --chown=signbridge:signbridge assets ./assets
 
-COPY api_server.py ai_assistant.py model_manager.py predictor.py ./
-COPY assets ./assets
-
+USER signbridge
 EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD ["python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/health', timeout=3)"]
 
 CMD ["uvicorn", "api_server:app", "--host", "0.0.0.0", "--port", "8080"]

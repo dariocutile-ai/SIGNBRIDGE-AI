@@ -1,12 +1,14 @@
 from datetime import datetime
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
+
+from backend.security.auth import require_request_operator
 
 router = APIRouter(prefix="/model", tags=["model"])
 
 
 @router.get("/status")
-def model_status(request: Request):
+def model_status(request: Request, _: str = Depends(require_request_operator)):
     model_file = request.app.state.model_file
     predictor = request.app.state.predictor
     tensorflow_model_file = request.app.state.tensorflow_model_file
@@ -30,7 +32,7 @@ def model_status(request: Request):
 
 
 @router.get("/metrics")
-def model_metrics(request: Request):
+def model_metrics(request: Request, _: str = Depends(require_request_operator)):
     return {
         "available": bool(request.app.state.read_model_info()),
         "model_info": request.app.state.read_model_info(),

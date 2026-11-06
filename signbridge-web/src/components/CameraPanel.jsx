@@ -1,46 +1,89 @@
-﻿import { useState, useEffect, useRef, useCallback } from 'react';
-import { Camera, Lock, Unlock, Play, Square, Activity, Cpu, Sliders, AlertTriangle, X, Send, Eraser, Terminal, GraduationCap, Flame, Star, Hand, CheckCircle2, Lightbulb, Ruler, ClipboardCheck } from 'lucide-react';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { Camera, Lock, Unlock, Play, Square, Terminal, Hand, CheckCircle2, Lightbulb, Ruler } from 'lucide-react';
 import { Toaster, toast } from 'sonner'; 
 import { useAutoAnimate } from '@formkit/auto-animate/react';
-import { motion, AnimatePresence } from 'framer-motion';
-// Se importa una utilidad ligera de confeti (ya viene con canvas-confetti en muchos proyectos Vite, o usaremos un emulador nativo)
 import confetti from 'canvas-confetti';
 
 import { apiService } from '../services/api';
+import { avatarBus } from '../avatar/avatarBus';
 import { utils } from '../utils/helpers';
 
-const CAMERA_WIDTH = 480;
-const CAMERA_HEIGHT = 360;
-const HANDS_FRAME_INTERVAL_MS = 16;
-const PREDICT_INTERVAL_MS = 120;
-const CAPTURE_INTERVAL_MS = 220;
-const UI_UPDATE_INTERVAL_MS = 100;
-const STABLE_PREDICTION_WINDOW = 3;
-const SIGN_REPEAT_DELAY_MS = 900;
-const EMPTY_HAND_RESET_MS = 250;
-const WS_RECONNECT_BASE_MS = 1200;
-const WS_RECONNECT_MAX_MS = 8000;
-const EMPTY_LANDMARK = { x: 0, y: 0, z: 0 };
+// ── Subcomponentes extraídos ──────────────────────────────────
+import {
+  CameraModals,
+  CaptureAssistant,
+  DynamicMode,
+  TrainMode,
+  CameraFeed,
+  PredictionBar,
+  StatusGrid,
+  ControlButtons,
+  BottomPanel,
+} from './camera';
 
-const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, isLocked, setIsLocked, kioskMode, onActivity, activeWorkflow = 'translate', onWorkflowChange, modelStatus, onTelemetry, showTechnicalMode = false, settings = {} }) => {
+// ── Constantes y utilidades ───────────────────────────────────
+import {
+  CAMERA_WIDTH,
+  CAMERA_HEIGHT,
+  HOLISTIC_FRAME_INTERVAL_MS,
+  PREDICT_INTERVAL_MS,
+  UI_UPDATE_INTERVAL_MS,
+  SEQUENCE_SAMPLE_INTERVAL_MS,
+  MIN_SEQUENCE_DURATION_MS,
+  MAX_SEQUENCE_DURATION_MS,
+  MIN_SEQUENCE_FRAMES,
+  MAX_SEQUENCE_FRAMES,
+  HAND_FEATURE_COUNT,
+  POSE_FEATURE_OFFSET,
+  POSE_POINT_COUNT,
+  FACE_FEATURE_OFFSET,
+  BLENDSHAPE_FEATURE_OFFSET,
+  FRAME_FEATURE_COUNT,
+  STABLE_PREDICTION_WINDOW,
+  SIGN_REPEAT_DELAY_MS,
+  EMPTY_HAND_RESET_MS,
+  WS_RECONNECT_BASE_MS,
+  WS_RECONNECT_MAX_MS,
+} from './camera/constants';
+
+import { unpackLandmarks, drawConnections, drawPoints } from './camera/utils';
+
+// ══════════════════════════════════════════════════════════════
+// CameraPanel — componente orquestador
+// ══════════════════════════════════════════════════════════════
+const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, scriptsError, onRetryMediaPipe, isLocked, setIsLocked, kioskMode, onActivity, activeWorkflow = 'translate', onWorkflowChange, modelStatus, onTelemetry, showTechnicalMode = false, settings = {} }) => {
+  // ── Estado de cámara y predicción ───────────────────────────
   const [isCameraActive, setIsCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState('');
   const [prediction, setPrediction] = useState('Esperando...');
   const [confidence, setConfidence] = useState(0);
   const [handsCount, setHandsCount] = useState(0);
+  const [poseVisible, setPoseVisible] = useState(false);
+  const [faceVisible, setFaceVisible] = useState(false);
   const handsCountRef = useRef(0);
   
+  // ── Modo de operación ───────────────────────────────────────
   const [mode, setMode] = useState('IDLE'); 
   const modeRef = useRef('IDLE');
   useEffect(() => { modeRef.current = mode; }, [mode]);
 
+  // ── Estado de captura ───────────────────────────────────────
   const [captureLabel, setCaptureLabel] = useState('');
   const captureLabelRef = useRef('');
   useEffect(() => { captureLabelRef.current = captureLabel; }, [captureLabel]);
+  const [participantCode, setParticipantCode] = useState('');
+  const participantCodeRef = useRef('');
+  const [captureConsent, setCaptureConsent] = useState(false);
+  const [captureDatasetSplit, setCaptureDatasetSplit] = useState('development');
+  const [captureAssistantCollapsed, setCaptureAssistantCollapsed] = useState(false);
+  const [sequenceSummary, setSequenceSummary] = useState({ sequences: 0, participants: 0, classes: [] });
+  const [sequenceRecords, setSequenceRecords] = useState([]);
+  const [sequenceModelStatus, setSequenceModelStatus] = useState({ model_ready: false });
+  const [sequencePrediction, setSequencePrediction] = useState(null);
+  const [isSequenceTraining, setIsSequenceTraining] = useState(false);
+  const [deletingSequenceId, setDeletingSequenceId] = useState('');
 
-  // ==========================================
-  // ESTADOS DEL MODULO ACADEMIA (GAMIFICADO)
-  // ==========================================
+  // ── Estado de academia (gamificado) ─────────────────────────
   const [academyWords, setAcademyWords] = useState(['HOLA', 'AYUDA', 'GRACIAS']);
   const [academyTarget, setAcademyTarget] = useState('');
   const academyTargetRef = useRef('');
@@ -48,16 +91,17 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, isLocked, setIs
   const [showAcademySuccess, setShowAcademySuccess] = useState(false);
   const academySuccessRef = useRef(false);
   
-  // NUEVO: Variables de gamificacion
   const [comboStreak, setComboStreak] = useState(0);
   const [userLevel, setUserLevel] = useState(1);
-  const xpNeeded = userLevel * 500; // 500pts para lvl 2, 1000 para lvl 3, etc.
+  const xpNeeded = userLevel * 500;
   const comboStreakRef = useRef(0);
   const xpNeededRef = useRef(xpNeeded);
   useEffect(() => { comboStreakRef.current = comboStreak; }, [comboStreak]);
   useEffect(() => { xpNeededRef.current = xpNeeded; }, [xpNeeded]);
   
+  // ── Estado de UI ────────────────────────────────────────────
   const [captureCount, setCaptureCount] = useState(0);
+  const [captureElapsedMs, setCaptureElapsedMs] = useState(0);
   const [confidenceThreshold, setConfidenceThreshold] = useState(60);
   const [modelAlgorithm, setModelAlgorithm] = useState('random_forest');
   const predictIntervalRef = useRef(PREDICT_INTERVAL_MS);
@@ -66,11 +110,24 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, isLocked, setIs
 
   const [modal, setModal] = useState(null); 
   const [promptInput, setPromptInput] = useState('');
+  useEffect(() => {
+    if (
+      activeWorkflow === 'capture'
+      && mode === 'IDLE'
+      && promptInput.trim()
+      && participantCode.trim().length >= 3
+      && captureConsent
+    ) {
+      setCaptureAssistantCollapsed(true);
+    }
+  }, [activeWorkflow, captureConsent, mode, participantCode, promptInput]);
   
   const [wordBuffer, setWordBuffer] = useState('');
   const wordBufferRef = useRef('');
   const lastSignRef = useRef({ sign: '', time: 0 });
   const wordTimeoutRef = useRef(null);
+  const academySuccessTimeoutRef = useRef(null);
+  const confettiAnimationFrameRef = useRef(null);
 
   const [subtitle, setSubtitle] = useState('');
   const subtitleTimeoutRef = useRef(null);
@@ -80,6 +137,7 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, isLocked, setIs
   const [fps, setFps] = useState(0);
   const [inferenceTime, setInferenceTime] = useState(0);
   
+  // ── Refs internos ───────────────────────────────────────────
   const lastFrameTimeRef = useRef(performance.now());
   const frameCountRef = useRef(0);
   const lastUiUpdateRef = useRef(0);
@@ -91,9 +149,14 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, isLocked, setIs
 
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
-  const handsRef = useRef(null);
   const cameraRef = useRef(null);
-  const useDefaultCameraConstraintsRef = useRef(false);
+  const holisticWorkerRef = useRef(null);
+  const handConnectionsRef = useRef([]);
+  const poseConnectionsRef = useRef([]);
+  const holisticReadyRef = useRef(false);
+  const frameInFlightRef = useRef(false);
+  const frameRequestIdRef = useRef(0);
+  const animationFrameRef = useRef(0);
   const wsRef = useRef(null);
   const wsModeRef = useRef('PREDICTING');
   const wsStartRef = useRef(0);
@@ -101,15 +164,21 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, isLocked, setIs
   const processPredictionResultRef = useRef(null);
   
   const lastPredictTime = useRef(0);
-  const lastCaptureTime = useRef(0);
   const inferenceInFlightRef = useRef(false);
-  const captureInFlightRef = useRef(false);
+  const sequenceFramesRef = useRef([]);
+  const sequenceStartTimeRef = useRef(0);
+  const lastSequenceSampleTimeRef = useRef(0);
+  const sequenceFinalizingRef = useRef(false);
+  const finalizeSequenceRef = useRef(null);
   const predictionBuffer = useRef([]);
-  const captureCountRef = useRef(0);
   const thresholdRef = useRef(60); 
   const currentConfidenceRef = useRef(0);
   const particlesRef = useRef([]); 
   const onResultsRef = useRef(null);
+
+  // ══════════════════════════════════════════════════════════════
+  // Callbacks y efectos (lógica sin cambios)
+  // ══════════════════════════════════════════════════════════════
 
   const showToast = useCallback((message, type = 'info') => {
     if (type === 'success') toast.success(message);
@@ -117,48 +186,54 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, isLocked, setIs
     else toast.info(message);
   }, []);
 
+  const refreshSequenceStatus = useCallback(async () => {
+    const [summary, status, records] = await Promise.all([
+      apiService.getSignSequenceSummary(),
+      apiService.getSignSequenceModelStatus(),
+      apiService.getSignSequenceRecords(),
+    ]);
+    setSequenceSummary(summary);
+    setSequenceModelStatus(status);
+    setSequenceRecords(records);
+    return { summary, status, records };
+  }, []);
+
+  useEffect(() => {
+    refreshSequenceStatus().catch(() => {});
+  }, [refreshSequenceStatus]);
+
   const getCameraErrorMessage = useCallback((error) => {
     if (error?.name === 'NotAllowedError') {
-      return 'Permiso de cámara denegado. Ve a Configuración del navegador y permite el acceso.';
+      return 'Chrome bloqueó el acceso a la cámara. Permite Cámara en la configuración del sitio y en la privacidad de Windows, luego vuelve a intentarlo.';
     }
     if (error?.name === 'NotFoundError') {
-      return 'No se encontró ninguna cámara. Conecta una cámara e intenta de nuevo.';
+      return 'El navegador no encontró una cámara disponible. Conéctala o selecciónala en la configuración del sitio.';
     }
     if (error?.name === 'OverconstrainedError') {
       return 'La cámara no soporta la resolución requerida. Se usará la configuración por defecto.';
     }
-    return 'No se pudo iniciar la cámara. Revisa el permiso del navegador e intenta de nuevo.';
+    if (error?.name === 'NotReadableError') {
+      return 'Windows encontró la cámara, pero no pudo abrirla. Cierra Cámara, Zoom, Teams u otra aplicación que la esté usando y prueba otra vez.';
+    }
+    if (error?.name === 'AbortError') {
+      return 'Windows interrumpió el inicio de la cámara. Cierra otras aplicaciones que puedan usarla y vuelve a intentarlo.';
+    }
+    if (error?.name === 'SecurityError') {
+      return 'El navegador o Windows bloqueó el acceso a la cámara. Revisa la privacidad de Windows y los permisos de este sitio.';
+    }
+    if (error?.name === 'InvalidStateError') {
+      return 'La pestaña no está activa. Vuelve a esta pestaña e intenta encender la cámara.';
+    }
+    if (error?.name === 'MediaDevicesUnavailableError') {
+      return 'Este navegador no permite acceder a la cámara desde esta dirección. Abre SignBridge en localhost o 127.0.0.1 y usa Chrome o Edge actualizado.';
+    }
+    const reason = error?.name ? ` (${error.name})` : '';
+    return `No se pudo abrir el dispositivo de cámara${reason}. Comprueba que no esté ocupado y vuelve a intentarlo.`;
   }, []);
 
   const stopStream = useCallback((stream) => {
     stream?.getTracks?.().forEach((track) => track.stop());
   }, []);
-
-  const verifyCameraAccess = useCallback(async () => {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      throw new DOMException('Camera API unavailable', 'NotFoundError');
-    }
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          width: { ideal: CAMERA_WIDTH },
-          height: { ideal: CAMERA_HEIGHT },
-        },
-        audio: false,
-      });
-      stopStream(stream);
-      useDefaultCameraConstraintsRef.current = false;
-      return '';
-    } catch (error) {
-      if (error?.name !== 'OverconstrainedError') throw error;
-
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-      stopStream(stream);
-      useDefaultCameraConstraintsRef.current = true;
-      return getCameraErrorMessage(error);
-    }
-  }, [getCameraErrorMessage, stopStream]);
 
   const toggleCamera = useCallback(() => {
     if (!isCameraActive) setCameraError('');
@@ -207,10 +282,23 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, isLocked, setIs
       academyTargetRef.current = randomWord;
       return;
     }
-    if ((activeWorkflow === 'capture' || activeWorkflow === 'train' || activeWorkflow === 'review') && mode === 'PREDICTING') {
+    if ((activeWorkflow === 'capture' || activeWorkflow === 'train' || activeWorkflow === 'review' || activeWorkflow === 'dynamic') && mode === 'PREDICTING') {
       setMode('IDLE');
     }
   }, [activeWorkflow, academyWords, apiStatus, isCameraActive, mode]);
+
+  useEffect(() => {
+    const recordingInWrongWorkflow = (modeRef.current === 'CAPTURING' && activeWorkflow !== 'capture')
+      || (modeRef.current === 'DYNAMIC_CAPTURE' && activeWorkflow !== 'dynamic');
+    if (!recordingInWrongWorkflow) return;
+    sequenceFramesRef.current = [];
+    sequenceFinalizingRef.current = false;
+    modeRef.current = 'IDLE';
+    setMode('IDLE');
+    setCaptureCount(0);
+    setCaptureElapsedMs(0);
+    showToast('Grabación cancelada al cambiar de modo.', 'error');
+  }, [activeWorkflow, showToast]);
 
   const updateSubtitle = useCallback((text) => {
     setSubtitle(text);
@@ -245,7 +333,11 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, isLocked, setIs
       const frame = () => {
         confetti({ particleCount: 4, angle: 60, spread: 55, origin: { x: 0 }, colors: ['#0ea5e9', '#10b981', '#a855f7'] });
         confetti({ particleCount: 4, angle: 120, spread: 55, origin: { x: 1 }, colors: ['#f43f5e', '#f59e0b', '#3b82f6'] });
-        if (Date.now() < end) requestAnimationFrame(frame);
+        if (Date.now() < end) {
+          confettiAnimationFrameRef.current = requestAnimationFrame(frame);
+        } else {
+          confettiAnimationFrameRef.current = null;
+        }
       };
       frame();
     } catch { console.log("Confetti not available"); }
@@ -269,62 +361,157 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, isLocked, setIs
     }
   };
 
+  // ── Efecto principal de cámara + worker holístico ───────────
   useEffect(() => {
-    if (!scriptsLoaded || !isCameraActive || !videoRef.current || !canvasRef.current) return;
-    const hands = new window.Hands({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}` });
-    hands.setOptions({ maxNumHands: 2, modelComplexity: 0, minDetectionConfidence: 0.6, minTrackingConfidence: 0.65 });
-    hands.onResults((results) => onResultsRef.current?.(results));
-    handsRef.current = hands;
-
-    let lastHandsFrameTime = 0;
-    let isSendingFrame = false;
+    const videoElement = videoRef.current;
+    if (!scriptsLoaded || !isCameraActive || !videoElement || !canvasRef.current) return;
     let cancelled = false;
-    let camera = null;
+    let stream = null;
+    let worker = null;
+    let lastSentAt = 0;
+    let cameraWarning = '';
+    let resolveWorkerReady;
+    let rejectWorkerReady;
+    const workerReady = new Promise((resolve, reject) => {
+      resolveWorkerReady = resolve;
+      rejectWorkerReady = reject;
+    });
+    workerReady.catch(() => {});
 
     const startCamera = async () => {
       try {
-        const cameraWarning = await verifyCameraAccess();
-        if (cancelled || !videoRef.current) return;
-
-        const cameraOptions = {
-          onFrame: async () => {
-            const now = performance.now();
-            if (!videoRef.current || isSendingFrame || now - lastHandsFrameTime < HANDS_FRAME_INTERVAL_MS) return;
-            lastHandsFrameTime = now;
-            isSendingFrame = true;
-            try {
-              await hands.send({ image: videoRef.current });
-            } finally {
-              isSendingFrame = false;
-            }
-          },
-        };
-
-        if (!useDefaultCameraConstraintsRef.current) {
-          cameraOptions.width = CAMERA_WIDTH;
-          cameraOptions.height = CAMERA_HEIGHT;
+        if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+          const unavailable = new Error('Camera access is unavailable in this browser context.');
+          unavailable.name = 'MediaDevicesUnavailableError';
+          throw unavailable;
         }
-
-        camera = new window.Camera(videoRef.current, cameraOptions);
-        await camera.start();
-        if (cancelled) {
-          camera.stop();
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              width: { ideal: CAMERA_WIDTH },
+              height: { ideal: CAMERA_HEIGHT },
+              frameRate: { ideal: 30, max: 30 },
+              facingMode: 'user',
+            },
+            audio: false,
+          });
+        } catch (error) {
+          if (error?.name !== 'OverconstrainedError') throw error;
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          cameraWarning = 'La cámara usa su resolución predeterminada; encuadra rostro, torso y manos.';
+        }
+        if (cancelled || !videoRef.current) {
+          stopStream(stream);
           return;
         }
 
-        cameraRef.current = camera;
-        if (cameraWarning) {
-          setCameraError(cameraWarning);
-          showToast(cameraWarning, 'info');
-        } else {
-          setCameraError('');
-        }
+        videoElement.srcObject = stream;
+        cameraRef.current = stream;
+        await videoElement.play();
+        setCameraError(cameraWarning);
       } catch (error) {
         if (cancelled) return;
         const message = getCameraErrorMessage(error);
         setCameraError(message);
         showToast(message, 'error');
         setIsCameraActive(false);
+        return;
+      }
+
+      try {
+        worker = new Worker(new URL('../workers/holistic.worker.js', import.meta.url), {
+          type: 'module',
+          name: 'signbridge-holistic-landmarker',
+        });
+        holisticWorkerRef.current = worker;
+        worker.onmessage = ({ data }) => {
+          if (cancelled) return;
+          if (data?.type === 'ready') {
+            handConnectionsRef.current = Array.isArray(data.handConnections) ? data.handConnections : [];
+            poseConnectionsRef.current = Array.isArray(data.poseConnections) ? data.poseConnections : [];
+            holisticReadyRef.current = true;
+            resolveWorkerReady();
+            return;
+          }
+          if (data?.type === 'init-error') {
+            rejectWorkerReady(new Error(data.message || 'No se pudo iniciar MediaPipe Holistic.'));
+            return;
+          }
+          if (data?.type === 'result' || data?.type === 'frame-error') {
+            frameInFlightRef.current = false;
+            if (data.type === 'result') onResultsRef.current?.(data);
+            else console.warn('MediaPipe skipped a camera frame:', data.message);
+          }
+        };
+        const handleWorkerFailure = (message) => {
+          const error = new Error(message || 'El trabajador de MediaPipe falló.');
+          if (!holisticReadyRef.current) {
+            rejectWorkerReady(error);
+            return;
+          }
+          if (cancelled) return;
+          setCameraError(`El detector de señas se interrumpió: ${error.message}`);
+          showToast(`El detector de señas se interrumpió: ${error.message}`, 'error');
+          setIsCameraActive(false);
+        };
+        worker.onerror = (event) => handleWorkerFailure(event.message);
+        worker.onmessageerror = () => handleWorkerFailure('No se pudo leer la respuesta del trabajador.');
+
+        const appBase = new URL(import.meta.env.BASE_URL, window.location.origin);
+        worker.postMessage({
+          type: 'init',
+          wasmBaseUrl: new URL('mediapipe/wasm/', appBase).href,
+          modelUrl: new URL('models/holistic_landmarker.task', appBase).href,
+        });
+
+        await workerReady;
+        if (cancelled) return;
+        setCameraError(cameraWarning);
+
+        const sendFrame = async () => {
+          if (cancelled) return;
+          const now = performance.now();
+          if (videoElement?.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
+            && !frameInFlightRef.current
+            && holisticReadyRef.current
+            && now - lastSentAt >= HOLISTIC_FRAME_INTERVAL_MS) {
+            lastSentAt = now;
+            frameInFlightRef.current = true;
+            const requestId = ++frameRequestIdRef.current;
+            try {
+              const bitmap = await createImageBitmap(videoElement);
+              if (cancelled) {
+                bitmap.close();
+                frameInFlightRef.current = false;
+              } else {
+                worker.postMessage({ type: 'frame', bitmap, timestampMs: Math.round(now), requestId }, [bitmap]);
+              }
+            } catch (error) {
+              frameInFlightRef.current = false;
+              console.warn('Camera frame could not be prepared:', error);
+            }
+          }
+          animationFrameRef.current = requestAnimationFrame(sendFrame);
+        };
+        sendFrame();
+      } catch (error) {
+        if (cancelled) return;
+        const detail = String(error?.message || '').trim();
+        const message = detail
+          ? `La cámara está encendida, pero el detector no pudo cargarse: ${detail}`
+          : 'La cámara está encendida, pero el detector de señas no pudo cargarse. Recarga la página e inténtalo de nuevo.';
+        worker?.terminate();
+        if (holisticWorkerRef.current === worker) holisticWorkerRef.current = null;
+        worker = null;
+        holisticReadyRef.current = false;
+        handConnectionsRef.current = [];
+        poseConnectionsRef.current = [];
+        stopStream(stream);
+        if (videoElement?.srcObject === stream) videoElement.srcObject = null;
+        if (cameraRef.current === stream) cameraRef.current = null;
+        setIsCameraActive(false);
+        setCameraError(message);
+        showToast(message, 'error');
       }
     };
 
@@ -332,14 +519,33 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, isLocked, setIs
 
     return () => {
       cancelled = true;
-      camera?.stop();
-      if (cameraRef.current === camera) cameraRef.current = null;
-      if (handsRef.current) handsRef.current.close();
+      if (modeRef.current === 'CAPTURING' || modeRef.current === 'DYNAMIC_CAPTURE') {
+        sequenceFramesRef.current = [];
+        sequenceFinalizingRef.current = false;
+        modeRef.current = 'IDLE';
+        setMode('IDLE');
+        setCaptureCount(0);
+        setCaptureElapsedMs(0);
+        showToast('Grabación cancelada porque se cerró la cámara.', 'error');
+      }
+      cancelAnimationFrame(animationFrameRef.current);
+      stopStream(stream);
+      if (videoElement?.srcObject === stream) videoElement.srcObject = null;
+      if (cameraRef.current === stream) cameraRef.current = null;
+      holisticReadyRef.current = false;
+      handConnectionsRef.current = [];
+      poseConnectionsRef.current = [];
+      frameInFlightRef.current = false;
+      rejectWorkerReady(new Error('La cámara se cerró.'));
+      worker?.postMessage({ type: 'close' });
+      worker?.terminate();
+      if (holisticWorkerRef.current === worker) holisticWorkerRef.current = null;
       if (wordTimeoutRef.current) clearTimeout(wordTimeoutRef.current);
       if (subtitleTimeoutRef.current) clearTimeout(subtitleTimeoutRef.current);
     };
-  }, [getCameraErrorMessage, isCameraActive, scriptsLoaded, showToast, verifyCameraAccess]);
+  }, [getCameraErrorMessage, isCameraActive, scriptsLoaded, showToast, stopStream]);
 
+  // ── Procesamiento de resultados de predicción ───────────────
   const processPredictionResult = useCallback((data, currentMode, startInference) => {
     setInferenceTime((performance.now() - startInference).toFixed(1));
 
@@ -394,7 +600,9 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, isLocked, setIs
           return newCombo;
         });
 
-        setTimeout(() => {
+        if (academySuccessTimeoutRef.current) clearTimeout(academySuccessTimeoutRef.current);
+        academySuccessTimeoutRef.current = setTimeout(() => {
+          academySuccessTimeoutRef.current = null;
           setShowAcademySuccess(false);
           academySuccessRef.current = false;
           const nextWord = academyWords[Math.floor(Math.random() * academyWords.length)];
@@ -430,6 +638,16 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, isLocked, setIs
     processPredictionResultRef.current = processPredictionResult;
   }, [processPredictionResult]);
 
+  // ── Limpieza de timers ──────────────────────────────────────
+  useEffect(() => () => {
+    if (wordTimeoutRef.current) clearTimeout(wordTimeoutRef.current);
+    if (subtitleTimeoutRef.current) clearTimeout(subtitleTimeoutRef.current);
+    if (academySuccessTimeoutRef.current) clearTimeout(academySuccessTimeoutRef.current);
+    if (wsReconnectTimerRef.current) clearTimeout(wsReconnectTimerRef.current);
+    if (confettiAnimationFrameRef.current) cancelAnimationFrame(confettiAnimationFrameRef.current);
+  }, []);
+
+  // ── WebSocket de predicción ─────────────────────────────────
   useEffect(() => {
     if (!apiStatus) return;
 
@@ -493,7 +711,80 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, isLocked, setIs
     };
   }, [apiStatus]);
 
+  // ── Finalización de secuencia de captura ────────────────────
+  const finalizeCaptureSequence = useCallback(async () => {
+    const captureMode = modeRef.current;
+    if (sequenceFinalizingRef.current || !['CAPTURING', 'DYNAMIC_CAPTURE'].includes(captureMode)) return;
+    const isPrediction = captureMode === 'DYNAMIC_CAPTURE';
+    sequenceFinalizingRef.current = true;
+    modeRef.current = isPrediction ? 'PREDICTING_SEQUENCE' : 'SAVING';
+    setMode(isPrediction ? 'PREDICTING_SEQUENCE' : 'SAVING');
+    const frames = sequenceFramesRef.current;
+    const label = captureLabelRef.current;
+    const signer = participantCodeRef.current;
+    const durationMs = frames.length > 1 ? frames[frames.length - 1].timestamp_ms - frames[0].timestamp_ms : 0;
+    const handCoverage = frames.length ? frames.filter((frame) => frame.hand_count > 0).length / frames.length : 0;
+    const poseCoverage = frames.length ? frames.filter((frame) => frame.pose_visible).length / frames.length : 0;
+    const faceCoverage = frames.length ? frames.filter((frame) => frame.face_visible && frame.blendshapes_visible).length / frames.length : 0;
+
+    const resetCapture = () => {
+      sequenceFramesRef.current = [];
+      setCaptureLabel('');
+      captureLabelRef.current = '';
+      setCaptureAssistantCollapsed(false);
+      setCaptureCount(0);
+      setCaptureElapsedMs(0);
+      modeRef.current = 'IDLE';
+      setMode('IDLE');
+      sequenceFinalizingRef.current = false;
+    };
+
+    if (frames.length < MIN_SEQUENCE_FRAMES || durationMs < MIN_SEQUENCE_DURATION_MS) {
+      resetCapture();
+      showToast('La grabación fue demasiado corta; repite la seña con un movimiento completo.', 'error');
+      return;
+    }
+    if (handCoverage < 0.8 || poseCoverage < 0.65 || faceCoverage < 0.65) {
+      resetCapture();
+      showToast('No se guardó: mantén manos, rostro y torso visibles durante toda la seña.', 'error');
+      return;
+    }
+
+    try {
+      if (isPrediction) {
+        const response = await apiService.predictSignSequence(frames);
+        setSequencePrediction(response);
+        showToast(
+          response.accepted
+            ? `Seña reconocida: ${response.prediction} (${Math.round(response.probability * 100)}%).`
+            : `No estoy seguro. Mejor confianza: ${Math.round(response.probability * 100)}%.`,
+          response.accepted ? 'success' : 'info',
+        );
+      } else {
+        const response = await apiService.captureSignSequence({
+          label,
+          participantCode: signer,
+          consentToStore: true,
+          datasetSplit: captureDatasetSplit,
+          frames,
+        });
+        showToast(`Grabación segura guardada: ${response.frames} fotogramas de ${label}.`, 'success');
+        await refreshSequenceStatus().catch(() => {});
+      }
+    } catch (error) {
+      showToast(error?.message || (isPrediction ? 'No se pudo reconocer la seña dinámica.' : 'No se pudo guardar la grabación cifrada.'), 'error');
+    } finally {
+      resetCapture();
+    }
+  }, [captureDatasetSplit, refreshSequenceStatus, showToast]);
+
+  useEffect(() => {
+    finalizeSequenceRef.current = finalizeCaptureSequence;
+  }, [finalizeCaptureSequence]);
+
+  // ── onResults — procesa cada frame del worker holístico ─────
   const onResults = useCallback((results) => {
+    avatarBus.publish(results);
     const nowMs = performance.now();
     frameCountRef.current++;
     if (nowMs - lastFrameTimeRef.current >= 1000) { setFps(frameCountRef.current); frameCountRef.current = 0; lastFrameTimeRef.current = nowMs; }
@@ -501,100 +792,120 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, isLocked, setIs
     const canvasCtx = canvasRef.current?.getContext('2d');
     if (!canvasCtx || !canvasRef.current) return;
 
+    if (canvasRef.current.width !== (videoRef.current?.videoWidth || CAMERA_WIDTH)) {
+      canvasRef.current.width = videoRef.current?.videoWidth || CAMERA_WIDTH;
+    }
+    if (canvasRef.current.height !== (videoRef.current?.videoHeight || CAMERA_HEIGHT)) {
+      canvasRef.current.height = videoRef.current?.videoHeight || CAMERA_HEIGHT;
+    }
+
     canvasCtx.save();
     canvasCtx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
 
     const currentMode = modeRef.current;
     const currentLabel = captureLabelRef.current;
+    const features = results.features;
+    if (!(features instanceof Float32Array) || features.length !== FRAME_FEATURE_COUNT) {
+      canvasCtx.restore();
+      return;
+    }
 
-    if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
-      const numHandsDetected = results.multiHandLandmarks.length;
-      if (handsCountRef.current !== numHandsDetected || nowMs - lastHandsUiUpdateRef.current > UI_UPDATE_INTERVAL_MS) {
-        handsCountRef.current = numHandsDetected;
-        lastHandsUiUpdateRef.current = nowMs;
-        setHandsCount(numHandsDetected);
-      }
-
-      if (onActivity && nowMs - lastActivityTimeRef.current > 1000) {
-        lastActivityTimeRef.current = nowMs;
-        onActivity();
-      }
-
-      if (showLandmarks) {
-        results.multiHandLandmarks.forEach((landmarks, index) => {
-          let connectionColor = index === 0 ? '#0ea5e9' : '#8b5cf6';
-          let landmarkColor = index === 0 ? '#38bdf8' : '#a78bfa';
-
-          if (currentMode === 'CAPTURING') { connectionColor = '#f43f5e'; landmarkColor = '#fb7185'; }
-          else if (currentMode === 'PREDICTING' || currentMode === 'ACADEMY') {
-            const currentConf = currentConfidenceRef.current;
-            if (currentConf >= 85) {
-               connectionColor = '#10b981'; landmarkColor = '#34d399';
-               const randomLandmark = landmarks[Math.floor(Math.random() * landmarks.length)];
-               if(Math.random() > 0.9 && particlesRef.current.length < 20) {
-                   particlesRef.current.push({ x: randomLandmark.x * canvasRef.current.width, y: randomLandmark.y * canvasRef.current.height, vx: (Math.random() - 0.5) * 5, vy: (Math.random() - 1) * 5, life: 1.0, color: index === 0 ? '#10b981' : '#34d399' });
-               }
-            }
-            else if (currentConf >= 60) { connectionColor = '#eab308'; landmarkColor = '#fde047'; }
-            else { connectionColor = '#ef4444'; landmarkColor = '#f87171'; }
-          }
-          window.drawConnectors(canvasCtx, landmarks, window.HAND_CONNECTIONS, { color: connectionColor, lineWidth: 3 });
-          window.drawLandmarks(canvasCtx, landmarks, { color: landmarkColor, lineWidth: 2, radius: 4 });
+    if ((currentMode === 'CAPTURING' || currentMode === 'DYNAMIC_CAPTURE')
+      && (currentMode === 'DYNAMIC_CAPTURE' || currentLabel)
+      && !sequenceFinalizingRef.current) {
+      const timestampMs = Math.round(results.timestampMs - sequenceStartTimeRef.current);
+      if (timestampMs >= 0 && timestampMs <= MAX_SEQUENCE_DURATION_MS && timestampMs - lastSequenceSampleTimeRef.current >= SEQUENCE_SAMPLE_INTERVAL_MS) {
+        sequenceFramesRef.current.push({
+          timestamp_ms: timestampMs,
+          hands: Array.from(features.subarray(0, HAND_FEATURE_COUNT)),
+          pose: Array.from(features.subarray(POSE_FEATURE_OFFSET, FACE_FEATURE_OFFSET)),
+          face: Array.from(features.subarray(FACE_FEATURE_OFFSET, BLENDSHAPE_FEATURE_OFFSET)),
+          face_blendshapes: Array.from(features.subarray(BLENDSHAPE_FEATURE_OFFSET, FRAME_FEATURE_COUNT)),
+          hand_count: results.handCount,
+          face_visible: results.faceVisible,
+          pose_visible: results.poseVisible,
+          blendshapes_visible: results.blendshapesVisible,
         });
+        lastSequenceSampleTimeRef.current = timestampMs;
+        setCaptureCount(sequenceFramesRef.current.length);
+        setCaptureElapsedMs(timestampMs);
+      }
+      if (timestampMs >= MAX_SEQUENCE_DURATION_MS || sequenceFramesRef.current.length >= MAX_SEQUENCE_FRAMES) {
+        void finalizeSequenceRef.current?.();
+      }
+    }
 
-        for (let i = particlesRef.current.length - 1; i >= 0; i--) {
-            let p = particlesRef.current[i];
-            p.x += p.vx; p.y += p.vy; p.life -= 0.05;
-            if (p.life <= 0) particlesRef.current.splice(i, 1);
-            else { canvasCtx.beginPath(); canvasCtx.arc(p.x, p.y, 3 * p.life, 0, 2 * Math.PI); canvasCtx.fillStyle = `${p.color}${Math.floor(p.life * 255).toString(16).padStart(2, '0')}`; canvasCtx.fill(); }
+    const leftHand = unpackLandmarks(features, 0, 21);
+    const rightHand = unpackLandmarks(features, 63, 21);
+    const poseLandmarks = unpackLandmarks(features, POSE_FEATURE_OFFSET, POSE_POINT_COUNT);
+    const numHandsDetected = results.handCount || 0;
+    const anyHandVisible = numHandsDetected > 0;
+
+    if (handsCountRef.current !== numHandsDetected || nowMs - lastHandsUiUpdateRef.current > UI_UPDATE_INTERVAL_MS) {
+      handsCountRef.current = numHandsDetected;
+      lastHandsUiUpdateRef.current = nowMs;
+      setHandsCount(numHandsDetected);
+      setPoseVisible(Boolean(results.poseVisible));
+      setFaceVisible(Boolean(results.faceVisible && results.blendshapesVisible));
+    }
+
+    if (anyHandVisible && onActivity && nowMs - lastActivityTimeRef.current > 1000) {
+      lastActivityTimeRef.current = nowMs;
+      onActivity();
+    }
+
+    if (showLandmarks) {
+      const connectionColor = currentMode === 'CAPTURING' ? '#fb7185' : '#38bdf8';
+      const pointColor = currentMode === 'CAPTURING' ? '#fecdd3' : '#bae6fd';
+      if (results.leftVisible) {
+        drawConnections(canvasCtx, leftHand, handConnectionsRef.current, canvasRef.current.width, canvasRef.current.height, connectionColor, 3);
+        drawPoints(canvasCtx, leftHand, canvasRef.current.width, canvasRef.current.height, pointColor, 2.5);
+      }
+      if (results.rightVisible) {
+        drawConnections(canvasCtx, rightHand, handConnectionsRef.current, canvasRef.current.width, canvasRef.current.height, '#a78bfa', 3);
+        drawPoints(canvasCtx, rightHand, canvasRef.current.width, canvasRef.current.height, '#ddd6fe', 2.5);
+      }
+      if (results.poseVisible) {
+        drawConnections(canvasCtx, poseLandmarks, poseConnectionsRef.current, canvasRef.current.width, canvasRef.current.height, '#34d399', 2);
+        drawPoints(canvasCtx, poseLandmarks, canvasRef.current.width, canvasRef.current.height, '#a7f3d0', 2);
+      }
+    }
+
+    if (anyHandVisible && (currentMode === 'PREDICTING' || currentMode === 'ACADEMY')) {
+      const zeroHand = Array(63).fill(0);
+      const orderedHands = results.leftVisible && results.rightVisible
+        ? [...leftHand, ...rightHand]
+        : results.leftVisible
+          ? [...leftHand, ...zeroHand]
+          : [...rightHand, ...zeroHand];
+      const flatLandmarks = orderedHands.flatMap((point) => [point.x, point.y, point.z]);
+      const now = Date.now();
+      if (!inferenceInFlightRef.current && now - lastPredictTime.current > predictIntervalRef.current) {
+        lastPredictTime.current = now;
+        const startInference = performance.now();
+        inferenceInFlightRef.current = true;
+        if (wsRef.current?.readyState === WebSocket.OPEN) {
+          wsModeRef.current = currentMode;
+          wsStartRef.current = startInference;
+          wsRef.current.send(JSON.stringify({ landmarks: flatLandmarks }));
+        } else {
+          apiService.predictSign(flatLandmarks)
+            .then((data) => processPredictionResult(data, currentMode, startInference))
+            .catch((error) => console.error(error))
+            .finally(() => { inferenceInFlightRef.current = false; });
         }
       }
+    }
 
-      const hand1 = results.multiHandLandmarks[0];
-      const hand2 = numHandsDetected > 1 ? results.multiHandLandmarks[1] : Array(21).fill(EMPTY_LANDMARK);
-      const combinedLandmarks = [...hand1, ...hand2];
-      const flatLandmarks = combinedLandmarks.flatMap(lm => [lm.x, lm.y, lm.z]);
-
-      if (currentMode === 'CAPTURING' && currentLabel) {
-        const now = Date.now();
-        if (!captureInFlightRef.current && now - lastCaptureTime.current > CAPTURE_INTERVAL_MS) {
-            lastCaptureTime.current = now;
-            if (captureCountRef.current < 100) {
-                captureInFlightRef.current = true;
-                apiService.captureSign(currentLabel, flatLandmarks)
-                .then(() => {
-                  captureCountRef.current += 1; setCaptureCount(captureCountRef.current);
-                })
-                .catch((e) => { console.error(e); })
-                .finally(() => { captureInFlightRef.current = false; });
-            } else { setMode('IDLE'); setCaptureLabel(''); showToast("Captura finalizada.", "success"); }
-        }
-      }
-      else if (currentMode === 'PREDICTING' || currentMode === 'ACADEMY') {
-        const now = Date.now();
-        if (!inferenceInFlightRef.current && now - lastPredictTime.current > predictIntervalRef.current) {
-          lastPredictTime.current = now;
-          const startInference = performance.now();
-          inferenceInFlightRef.current = true;
-          if (wsRef.current?.readyState === WebSocket.OPEN) {
-            wsModeRef.current = currentMode;
-            wsStartRef.current = startInference;
-            wsRef.current.send(JSON.stringify({ landmarks: flatLandmarks }));
-          } else {
-            apiService.predictSign(flatLandmarks)
-              .then((data) => processPredictionResult(data, currentMode, startInference))
-              .catch((e) => { console.error(e); })
-              .finally(() => { inferenceInFlightRef.current = false; });
-          }
-        }
-      }
-    } else {
+    if (!anyHandVisible) {
       if (nowMs - lastEmptyHandTimeRef.current > EMPTY_HAND_RESET_MS) {
         lastEmptyHandTimeRef.current = nowMs;
         if (handsCountRef.current !== 0) {
           handsCountRef.current = 0;
           setHandsCount(0);
         }
+        setPoseVisible(Boolean(results.poseVisible));
+        setFaceVisible(Boolean(results.faceVisible && results.blendshapesVisible));
         setPrediction("Esperando...");
         setConfidence(0);
         currentConfidenceRef.current = 0;
@@ -603,12 +914,13 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, isLocked, setIs
       particlesRef.current = []; 
     }
     canvasCtx.restore();
-  }, [onActivity, processPredictionResult, showLandmarks, showToast]); 
+  }, [onActivity, processPredictionResult, showLandmarks]);
 
   useEffect(() => {
     onResultsRef.current = onResults;
   }, [onResults]);
 
+  // ── Handlers de entrenamiento ───────────────────────────────
   const handleTrainModel = async () => {
     setMode('IDLE');
     setPrediction("Entrenando...");
@@ -624,6 +936,52 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, isLocked, setIs
     }
   };
 
+  const handleTrainSequenceModel = async () => {
+    setIsSequenceTraining(true);
+    setSequencePrediction(null);
+    showToast('Validando y entrenando el modelo temporal…', 'info');
+    try {
+      const result = await apiService.trainSignSequenceModel();
+      showToast(result.message || 'Modelo de señas dinámicas activado.', 'success');
+      await refreshSequenceStatus();
+    } catch (error) {
+      showToast(error?.message || 'No se pudo entrenar el modelo de señas dinámicas.', 'error');
+      await refreshSequenceStatus().catch(() => {});
+    } finally {
+      setIsSequenceTraining(false);
+    }
+  };
+
+  const handleRollbackSequenceModel = async () => {
+    const confirmed = window.confirm('¿Restaurar la versión dinámica anterior que superó la validación?');
+    if (!confirmed) return;
+    try {
+      const result = await apiService.rollbackSignSequenceModel();
+      await refreshSequenceStatus();
+      showToast(result.message || 'Se restauró la versión dinámica anterior.', 'success');
+    } catch (error) {
+      showToast(error?.message || 'No se pudo restaurar la versión dinámica anterior.', 'error');
+    }
+  };
+
+  const handleDeleteSequence = async (sequence) => {
+    const confirmed = window.confirm(
+      `¿Eliminar permanentemente la muestra ${sequence.label}? La eliminación también borrará las versiones de recuperación del modelo, ya que podrían depender de esta captura.`,
+    );
+    if (!confirmed) return;
+    setDeletingSequenceId(sequence.id);
+    try {
+      await apiService.deleteSignSequence(sequence.id);
+      setSequencePrediction(null);
+      await refreshSequenceStatus();
+      showToast(`Muestra de ${sequence.label} eliminada; el modelo requiere una nueva validación.`, 'success');
+    } catch (error) {
+      showToast(error?.message || 'No se pudo eliminar la muestra.', 'error');
+    } finally {
+      setDeletingSequenceId('');
+    }
+  };
+
   const confirmResetData = async () => {
     setModal(null);
     try { const data = await apiService.resetData(); showToast(data.message || "Base borrada.", "success"); } 
@@ -631,12 +989,53 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, isLocked, setIs
   };
 
   const confirmStartCapture = () => {
-    if (!promptInput.trim()) return;
-    setCaptureLabel(promptInput.toUpperCase()); setCaptureCount(0); captureCountRef.current = 0; 
-    setMode('CAPTURING'); setModal(null); setPromptInput('');
+    const label = promptInput.trim().toUpperCase();
+    const signer = participantCode.trim().toUpperCase();
+    if (!label) return;
+    if (!/^[A-Z0-9_-]{3,32}$/.test(signer)) {
+      showToast('Usa un código anónimo de participante de 3 a 32 letras o números.', 'error');
+      return;
+    }
+    if (!captureConsent) {
+      showToast('Confirma el consentimiento antes de guardar datos de manos, rostro y postura.', 'error');
+      return;
+    }
+    setCaptureLabel(label);
+    captureLabelRef.current = label;
+    participantCodeRef.current = signer;
+    sequenceFramesRef.current = [];
+    sequenceStartTimeRef.current = performance.now();
+    lastSequenceSampleTimeRef.current = 0;
+    sequenceFinalizingRef.current = false;
+    setCaptureCount(0);
+    setCaptureElapsedMs(0);
+    setSequencePrediction(null);
+    setCaptureAssistantCollapsed(true);
+    modeRef.current = 'CAPTURING';
+    setMode('CAPTURING');
+    setModal(null);
+    setPromptInput('');
   };
 
-  const stopCapture = () => { setMode('IDLE'); setCaptureLabel(''); showToast(`Sesión detenida.`, "info"); };
+  const startDynamicPrediction = () => {
+    if (!sequenceModelStatus.model_ready) {
+      showToast('Entrena y valida primero el modelo de señas dinámicas.', 'error');
+      return;
+    }
+    sequenceFramesRef.current = [];
+    sequenceStartTimeRef.current = performance.now();
+    lastSequenceSampleTimeRef.current = 0;
+    sequenceFinalizingRef.current = false;
+    setSequencePrediction(null);
+    setCaptureCount(0);
+    setCaptureElapsedMs(0);
+    modeRef.current = 'DYNAMIC_CAPTURE';
+    setMode('DYNAMIC_CAPTURE');
+  };
+
+  const stopCapture = () => {
+    if (modeRef.current === 'CAPTURING' || modeRef.current === 'DYNAMIC_CAPTURE') void finalizeSequenceRef.current?.();
+  };
 
   const togglePredictMode = () => {
     onWorkflowChange?.(mode === 'PREDICTING' ? 'review' : 'translate');
@@ -644,8 +1043,22 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, isLocked, setIs
     if (newMode === 'IDLE') { setPrediction("Esperando..."); setConfidence(0); currentConfidenceRef.current = 0; if (wordTimeoutRef.current) clearTimeout(wordTimeoutRef.current); }
   };
 
+  // ── Valores derivados para TrainMode ────────────────────────
+  const developmentClasses = sequenceSummary.partitions?.development?.classes || [];
+  const independentTestClasses = sequenceSummary.partitions?.independent_test?.classes || [];
+  const developmentLabels = developmentClasses.map((item) => item.label).sort();
+  const independentTestLabels = independentTestClasses.map((item) => item.label).sort();
+  const sequenceTrainingReady = sequenceSummary.partition_status === 'available'
+    && developmentLabels.length >= 2
+    && developmentLabels.join('\0') === independentTestLabels.join('\0')
+    && developmentClasses.every((item) => item.sequences >= 9 && item.participants >= 3)
+    && independentTestClasses.every((item) => item.sequences >= 9 && item.participants >= 3);
+
+  // ══════════════════════════════════════════════════════════════
+  // RENDER — JSX delegado a subcomponentes
+  // ══════════════════════════════════════════════════════════════
   return (
-    <div className={`camera-panel-root camera-workflow-${activeWorkflow} panel-surface flex flex-col p-3 sm:p-4 transition-all duration-500 h-full min-h-0 w-full relative rounded-2xl overflow-hidden ${kioskMode ? 'camera-panel-kiosk' : ''}`}>
+    <div className={`camera-panel-root camera-workflow-${activeWorkflow} ${activeWorkflow === 'capture' && captureAssistantCollapsed ? 'camera-capture-assistant-collapsed' : ''} panel-surface flex flex-col p-3 sm:p-4 transition-all duration-500 h-full min-h-0 w-full relative rounded-2xl overflow-hidden ${kioskMode ? 'camera-panel-kiosk' : ''}`}>
       
       {/* NOTIFICACIONES TOASTER */}
       <Toaster 
@@ -656,76 +1069,27 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, isLocked, setIs
          style={{ zIndex: 99999 }} 
       />
 
-      {/* MODALES FLOTANTES NUEVOS (REBOTE) */}
-      <AnimatePresence>
-        {modal && !kioskMode && (
-          <motion.div 
-            initial={{ opacity: 0 }} 
-            animate={{ opacity: 1 }} 
-          onKeyDown={(e) => e.key === 'Escape' && setModal(null)}
-            exit={{ opacity: 0 }}
-            className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
-          >
-            <motion.div 
-              initial={{ scale: 0.7, y: 40, opacity: 0, rotateX: 20 }} 
-              animate={{ scale: 1, y: 0, opacity: 1, rotateX: 0 }} 
-              exit={{ scale: 0.8, y: -20, opacity: 0 }} 
-              transition={{ type: "spring", stiffness: 350, damping: 25 }} 
-              className="bg-slate-900/80 backdrop-blur-2xl border border-white/10 p-7 rounded-3xl shadow-[0_20px_60px_-15px_rgba(0,0,0,0.7)] max-w-sm w-full mx-4 flex flex-col relative overflow-hidden"
-            >
-              <div className="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-white/30 to-transparent"></div>
+      {/* MODALES */}
+      <CameraModals
+        modal={modal}
+        kioskMode={kioskMode}
+        setModal={setModal}
+        promptInput={promptInput}
+        setPromptInput={setPromptInput}
+        confirmStartCapture={confirmStartCapture}
+        confirmResetData={confirmResetData}
+      />
 
-              {modal === 'PROMPT_SIGN' && (
-                <>
-                  <div className="flex justify-between items-center mb-5">
-                    <h3 className="text-xl font-black text-white flex items-center gap-2 tracking-wide drop-shadow-md">
-                      <Camera className="text-sky-400 w-6 h-6"/> Nueva Seña
-                    </h3>
-                    <button onClick={() => setModal(null)} className="p-1 rounded-full hover:bg-white/10 text-slate-400 hover:text-white transition-colors">
-                      <X className="w-5 h-5"/>
-                    </button>
-                  </div>
-                  <input type="text" autoFocus value={promptInput} onChange={(e) => setPromptInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && confirmStartCapture()} placeholder="Ej: HOLA, AYUDA..." className="bg-black/40 border border-white/10 focus:border-sky-500 rounded-2xl px-5 py-4 text-white outline-none mb-6 uppercase tracking-widest font-bold shadow-inner placeholder-slate-500 transition-colors"/>
-                  <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }} onClick={confirmStartCapture} className="w-full bg-gradient-to-r from-sky-500 to-blue-600 text-white font-bold py-4 rounded-2xl shadow-[0_10px_25px_rgba(14,165,233,0.4)] transition-all">
-                    Iniciar Grabación
-                  </motion.button>
-                </>
-              )}
-              
-              {modal === 'CONFIRM_RESET' && (
-                <>
-                  <div className="flex justify-between items-center mb-5">
-                    <h3 className="text-xl font-black text-rose-400 flex items-center gap-2 drop-shadow-md">
-                      <AlertTriangle className="w-6 h-6"/> Restablecer BD
-                    </h3>
-                    <button onClick={() => setModal(null)} className="p-1 rounded-full hover:bg-white/10 text-slate-400 hover:text-white transition-colors">
-                      <X className="w-5 h-5"/>
-                    </button>
-                  </div>
-                  <p className="text-sm text-slate-300 mb-8 leading-relaxed">Al actualizar a 2 manos, el modelo antiguo es incompatible. ¿Deseas borrar los datos y empezar a grabar con ambas manos?</p>
-                  <div className="flex gap-3">
-                    <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }} onClick={() => setModal(null)} className="flex-1 bg-white/5 hover:bg-white/10 text-white font-bold py-4 rounded-2xl border border-white/10 transition-colors backdrop-blur-md">
-                      Cancelar
-                    </motion.button>
-                    <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }} onClick={confirmResetData} className="flex-1 bg-gradient-to-r from-rose-500 to-red-600 text-white font-bold py-4 rounded-2xl shadow-[0_10px_25px_rgba(225,29,72,0.4)] transition-all">
-                      Sí, borrar
-                    </motion.button>
-                  </div>
-                </>
-              )}
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
+      {/* CABECERA */}
       <div className="flex justify-between items-center mb-3 flex-none">
         <div>
           <h2 className="text-lg sm:text-xl font-black text-white flex items-center gap-2 tracking-tight">
             <Camera className="w-5 h-5 text-sky-400" /> Visor de inferencia
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            {activeWorkflow === 'translate' && 'Modo traducir: detección, frase y envío al chat'}
+            {activeWorkflow === 'translate' && 'Reconoce señas aisladas; la secuencia de etiquetas requiere revisión y no es traducción gramatical LSBO.'}
             {activeWorkflow === 'capture' && 'Modo captura: crea muestras limpias para escalar el vocabulario'}
+            {activeWorkflow === 'dynamic' && 'Modo dinámico: reconoce secuencias completas y se abstiene si duda'}
             {activeWorkflow === 'train' && 'Modo entrenar: actualiza el modelo local con el dataset'}
             {activeWorkflow === 'academy' && 'Modo academia: práctica guiada con feedback inmediato'}
             {activeWorkflow === 'review' && 'Modo revisión: verifica calidad, luz y compatibilidad'}
@@ -742,12 +1106,24 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, isLocked, setIs
               {isLocked ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
             </button>
           )}
-          <button onClick={toggleCamera} className={`flex items-center gap-2 px-3 py-2 rounded-xl border font-bold transition-all text-sm ${isCameraActive ? 'bg-rose-500/15 border-rose-500/40 text-rose-300' : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'}`}>
+          <button type="button" aria-label={isCameraActive ? 'Apagar cámara' : 'Encender cámara'} disabled={!scriptsLoaded} aria-describedby={scriptsError ? 'mediapipe-status' : undefined} onClick={toggleCamera} className={`flex items-center gap-2 px-3 py-2 rounded-xl border font-bold transition-all text-sm disabled:cursor-not-allowed disabled:opacity-50 ${isCameraActive ? 'bg-rose-500/15 border-rose-500/40 text-rose-300' : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'}`}>
             {isCameraActive ? <Square className="w-4 h-4" /> : <Play className="w-4 h-4" />}
             <span className="hidden sm:inline">{isCameraActive ? "Apagar" : "Encender"}</span>
           </button>
         </div>
       </div>
+
+      {/* ALERTAS */}
+      {!scriptsLoaded && !scriptsError && (
+        <div className="sr-only" role="status" aria-live="polite">Preparando el módulo de cámara.</div>
+      )}
+
+      {scriptsError && (
+        <div id="mediapipe-status" className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-100" role="alert">
+          <span>{scriptsError}</span>
+          <button type="button" onClick={onRetryMediaPipe} className="rounded-lg border border-amber-200/30 px-3 py-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-200">Reintentar carga</button>
+        </div>
+      )}
 
       {cameraError && (
         <div className="mb-3 flex-none rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-100" role="alert">
@@ -755,6 +1131,7 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, isLocked, setIs
         </div>
       )}
 
+      {/* GRID DE ESTADO TÉCNICO */}
       {showTechnicalMode && (
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-2 mb-3 flex-none">
         {[
@@ -777,303 +1154,86 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, isLocked, setIs
       </div>
       )}
 
-      {activeWorkflow === 'capture' && !kioskMode && (
-        <div className="mb-3 rounded-xl border border-sky-500/25 bg-sky-500/10 p-4 flex-none">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h3 className="text-white font-black flex items-center gap-2">
-                <ClipboardCheck className="w-5 h-5 text-sky-300" /> Asistente de captura
-              </h3>
-              <p className="text-xs text-slate-300 mt-1">
-                1. Escribe la seña. 2. Prepara la mano dentro del marco. 3. Captura 100 muestras limpias. 4. Entrena.
-              </p>
-            </div>
-            <span className={`text-xs font-black rounded-full border px-3 py-1 ${mode === 'CAPTURING' ? 'border-rose-400 text-rose-200 bg-rose-500/10' : 'border-slate-600 text-slate-300 bg-slate-900/70'}`}>
-              {mode === 'CAPTURING' ? `${captureCount}/100` : 'Listo'}
-            </span>
-          </div>
-          {mode !== 'CAPTURING' && (
-            <div className="mt-4 flex flex-col sm:flex-row gap-2">
-              <input
-                type="text"
-                value={promptInput}
-                onChange={(e) => setPromptInput(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && confirmStartCapture()}
-                placeholder="Nombre de la seña: HOLA, GRACIAS..."
-                className="flex-1 bg-slate-950/70 border border-white/10 focus:border-sky-400 rounded-xl px-4 py-3 text-white outline-none uppercase font-bold placeholder-slate-500"
-              />
-              <button onClick={confirmStartCapture} disabled={!isCameraActive || !apiStatus || !promptInput.trim()} className="rounded-xl bg-sky-500 px-4 py-3 font-black text-slate-950 disabled:opacity-40">
-                Iniciar captura
-              </button>
-            </div>
-          )}
-          {mode === 'CAPTURING' && (
-            <div className="mt-4">
-              <div className="h-2 rounded-full bg-slate-900 overflow-hidden border border-white/10">
-                <div className="h-full bg-sky-400 transition-all" style={{ width: `${captureCount}%` }} />
-              </div>
-              <p className="text-xs text-slate-300 mt-2">Calidad: {handsCount > 0 ? 'mano visible y estable' : 'esperando mano visible'}</p>
-            </div>
-          )}
-        </div>
-      )}
+      {/* PANELES DE WORKFLOW */}
+      <CaptureAssistant
+        activeWorkflow={activeWorkflow} kioskMode={kioskMode}
+        captureAssistantCollapsed={captureAssistantCollapsed} setCaptureAssistantCollapsed={setCaptureAssistantCollapsed}
+        mode={mode} captureLabel={captureLabel} captureCount={captureCount} captureElapsedMs={captureElapsedMs}
+        promptInput={promptInput} setPromptInput={setPromptInput}
+        participantCode={participantCode} setParticipantCode={setParticipantCode}
+        captureDatasetSplit={captureDatasetSplit} setCaptureDatasetSplit={setCaptureDatasetSplit}
+        captureConsent={captureConsent} setCaptureConsent={setCaptureConsent}
+        confirmStartCapture={confirmStartCapture} stopCapture={stopCapture}
+        isCameraActive={isCameraActive} apiStatus={apiStatus}
+        handsCount={handsCount} faceVisible={faceVisible} poseVisible={poseVisible}
+      />
 
-      {activeWorkflow === 'train' && !kioskMode && (
-        <div className="mb-3 rounded-xl border border-amber-500/25 bg-amber-500/10 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 flex-none">
-          <div>
-            <h3 className="text-white font-black flex items-center gap-2"><Cpu className="w-5 h-5 text-amber-300" /> Entrenamiento del modelo</h3>
-            <p className="text-xs text-slate-300 mt-1">Dataset actual: {modelStatus?.dataset_samples || 0} muestras, {modelStatus?.dataset_classes || 0} clases, balance {Math.round((modelStatus?.dataset_balance_ratio || 0) * 100)}%.</p>
-          </div>
-          <div className="flex flex-col sm:flex-row gap-2">
-            <select value={modelAlgorithm} onChange={(e) => setModelAlgorithm(e.target.value)} className="rounded-xl border border-amber-500/25 bg-slate-950 px-3 py-3 text-sm font-black text-white outline-none">
-              <option value="random_forest">Random Forest</option>
-              <option value="tensorflow">TensorFlow</option>
-              <option value="svm">SVM</option>
-              <option value="mlp">MLP</option>
-            </select>
-            <button onClick={handleTrainModel} disabled={!apiStatus || mode === 'CAPTURING'} className="rounded-xl bg-amber-500 px-4 py-3 font-black text-slate-950 disabled:opacity-40">
-              Entrenar ahora
-            </button>
-          </div>
-        </div>
-      )}
+      <DynamicMode
+        activeWorkflow={activeWorkflow} kioskMode={kioskMode} mode={mode}
+        sequenceModelStatus={sequenceModelStatus} sequenceSummary={sequenceSummary}
+        sequencePrediction={sequencePrediction}
+        captureCount={captureCount} captureElapsedMs={captureElapsedMs}
+        handsCount={handsCount} faceVisible={faceVisible} poseVisible={poseVisible}
+        isCameraActive={isCameraActive} apiStatus={apiStatus}
+        stopCapture={stopCapture} startDynamicPrediction={startDynamicPrediction}
+      />
 
-      <div className={`camera-video-frame video-frame subtle-grid relative w-full bg-black rounded-2xl overflow-hidden border flex flex-1 min-h-[200px] items-center justify-center transition-all duration-500 ${kioskMode ? 'border-sky-500/30' : 'border-slate-700/70'}`}>
-        <video ref={videoRef} aria-label="Feed de cámara en tiempo real para detección de señas" className={`absolute inset-0 w-full h-full object-cover transform scale-x-[-1] transition-opacity duration-500 ${isCameraActive ? 'opacity-100' : 'opacity-0'}`} playsInline autoPlay muted />
-        <canvas ref={canvasRef} className={`absolute inset-0 w-full h-full object-cover transform scale-x-[-1] z-10 pointer-events-none transition-opacity duration-500 ${isCameraActive ? 'opacity-100' : 'opacity-0'}`} width="640" height="480" />
-        {isCameraActive && (
-          <svg className="absolute inset-0 z-20 h-full w-full pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none">
-            <rect
-              x="1"
-              y="1"
-              width="98"
-              height="98"
-              rx="4"
-              fill="none"
-              stroke={confidence >= confidenceThreshold ? '#10b981' : confidence >= Math.max(40, confidenceThreshold - 15) ? '#eab308' : '#ef4444'}
-              strokeWidth="1.4"
-              strokeDasharray={`${Math.max(1, confidence) * 3.9} 390`}
-              strokeLinecap="round"
-              className="transition-all duration-150"
-            />
-          </svg>
-        )}
-        {isCameraActive && (
-          <div className="absolute left-4 top-4 z-30 flex flex-wrap items-center gap-2 pointer-events-none">
-            <span className={`rounded-full border px-3 py-1.5 text-xs font-black backdrop-blur-md ${handsCount > 0 ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200' : 'border-amber-400/40 bg-amber-500/15 text-amber-200'}`}>
-              {handsCount > 0 ? `${handsCount} mano(s) detectada(s)` : 'Buscando mano'}
-            </span>
-            <span className="rounded-full border border-sky-400/30 bg-sky-500/15 px-3 py-1.5 text-xs font-black text-sky-100 backdrop-blur-md">
-              {mode === 'PREDICTING' ? 'Traducción activa' : mode === 'CAPTURING' ? 'Captura activa' : mode === 'ACADEMY' ? 'Academia activa' : 'Listo'}
-            </span>
-          </div>
-        )}
-        {isCameraActive && handsCount === 0 && (
-          <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
-            <div className="flex flex-col items-center gap-4 rounded-2xl border border-white/10 bg-black/45 p-6 text-center backdrop-blur-md">
-              <div className="flex h-24 w-24 items-center justify-center rounded-full border-2 border-dashed border-sky-400/50 animate-pulse">
-                <Hand className="h-12 w-12 text-sky-300/70" />
-              </div>
-              <p className="text-sm font-bold text-slate-300">
-                Coloca tu mano frente a la cámara<br />
-                <span className="text-sky-300">30-50 cm de distancia recomendada</span>
-              </p>
-            </div>
-          </div>
-        )}
-        
-        {/* BANNER ACADEMIA GAMIFICADO */}
-        <AnimatePresence>
-          {mode === 'ACADEMY' && isCameraActive && (
-            <motion.div 
-              initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}
-              className="absolute top-4 left-0 right-0 z-30 flex justify-center pointer-events-none px-4"
-            >
-               <div className={`px-6 py-3 rounded-2xl border-2 shadow-2xl transition-all duration-300 ${showAcademySuccess ? 'bg-emerald-500/90 border-emerald-300 text-white scale-110 shadow-[0_0_30px_rgba(16,185,129,0.8)]' : 'bg-slate-900/90 border-purple-500 text-slate-200 backdrop-blur-md'}`}>
-                  {showAcademySuccess ? (
-                     <div className="font-black text-xl flex items-center gap-2">
-                        CORRECTO +{comboStreak > 1 ? 150 : 100}pts
-                        {comboStreak > 1 && <span className="bg-amber-500 text-white text-xs px-2 py-1 rounded-full animate-bounce">x{comboStreak} Combo!</span>}
-                     </div>
-                  ) : (
-                     <div className="font-bold text-lg flex items-center gap-2">
-                        <GraduationCap className="w-6 h-6 text-purple-400"/> Haz la seña: 
-                        <span className="text-purple-400 font-black text-2xl tracking-widest ml-2">{academyTarget}</span>
-                     </div>
-                  )}
-               </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+      <TrainMode
+        activeWorkflow={activeWorkflow} kioskMode={kioskMode} mode={mode}
+        modelStatus={modelStatus} modelAlgorithm={modelAlgorithm} setModelAlgorithm={setModelAlgorithm}
+        handleTrainModel={handleTrainModel} apiStatus={apiStatus}
+        sequenceModelStatus={sequenceModelStatus} sequenceSummary={sequenceSummary}
+        sequenceRecords={sequenceRecords} sequenceTrainingReady={sequenceTrainingReady}
+        isSequenceTraining={isSequenceTraining} deletingSequenceId={deletingSequenceId}
+        developmentClasses={developmentClasses} independentTestClasses={independentTestClasses}
+        handleTrainSequenceModel={handleTrainSequenceModel}
+        handleRollbackSequenceModel={handleRollbackSequenceModel}
+        handleDeleteSequence={handleDeleteSequence}
+      />
 
-        {/* SUBTITULOS NORMALES */}
-        <AnimatePresence>
-          {subtitle && isCameraActive && mode !== 'ACADEMY' && (
-            <motion.div 
-              initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 20 }}
-              className="absolute bottom-6 left-0 right-0 z-30 flex justify-center pointer-events-none px-4"
-            >
-              <div className="bg-black/70 backdrop-blur-md px-6 py-2 sm:py-3 rounded-2xl border border-white/20 shadow-[0_10px_30px_rgba(0,0,0,0.8)]">
-                 <span className="text-white font-black text-xl sm:text-3xl tracking-wider text-center drop-shadow-lg">
-                   {subtitle}
-                 </span>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+      {/* FEED DE CÁMARA */}
+      <CameraFeed
+        videoRef={videoRef} canvasRef={canvasRef}
+        isCameraActive={isCameraActive} kioskMode={kioskMode}
+        confidence={confidence} confidenceThreshold={confidenceThreshold}
+        handsCount={handsCount} mode={mode}
+        academyTarget={academyTarget} showAcademySuccess={showAcademySuccess} comboStreak={comboStreak}
+        subtitle={subtitle}
+        showFps={showFps} fps={fps} inferenceTime={inferenceTime}
+      />
 
-        {showFps && isCameraActive && (
-          <div className="absolute top-0 left-0 w-full h-full z-20 pointer-events-none bg-[radial-gradient(ellipse_at_center,_transparent_50%,_rgba(0,0,0,0.4))]">
-             <div className="absolute top-2 left-2 bg-black/60 backdrop-blur-md border border-purple-500/50 p-2 rounded-lg text-xs font-mono text-purple-400 flex flex-col gap-1">
-                <span>SYS_FPS: <span className="text-white">{fps}</span></span>
-                <span>LATENCIA: <span className="text-white">{inferenceTime}ms</span></span>
-             </div>
-          </div>
-        )}
+      {/* BARRA DE PREDICCIÓN */}
+      <PredictionBar
+        mode={mode} wordBuffer={wordBuffer}
+        bufferAnimationRef={bufferAnimationRef}
+        handleManualDelete={handleManualDelete} handleManualSend={handleManualSend}
+      />
 
-        {!isCameraActive && (
-          <div className="flex flex-col items-center text-slate-500 z-20 absolute">
-            <div className="w-16 h-16 rounded-2xl bg-slate-900/80 border border-slate-700 flex items-center justify-center mb-3">
-              <Camera className="w-8 h-8 text-sky-400/70" />
-            </div>
-            <p className="text-sm font-bold text-slate-300">Cámara en espera</p>
-            <p className="text-xs text-slate-500 mt-1">Activa el visor para comenzar</p>
-          </div>
-        )}
-      </div>
+      {/* GRID DE ESTADO */}
+      <StatusGrid
+        activeWorkflow={activeWorkflow} prediction={prediction}
+        confidence={confidence} wordBuffer={wordBuffer}
+      />
 
-      {mode === 'PREDICTING' && (
-        <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} className="w-full bg-slate-900 border border-sky-500/50 rounded-xl p-3 mt-3 flex items-center justify-between shadow-[0_0_20px_rgba(14,165,233,0.15)] flex-none">
-           <div className="flex flex-col flex-1 overflow-hidden pr-2">
-              <span className="text-[10px] text-sky-400 font-bold uppercase tracking-wider mb-1">Frase en construcción</span>
-              <div ref={bufferAnimationRef} className="flex items-center gap-1.5 overflow-x-auto pb-1" style={{scrollbarWidth: 'none'}}>
-                 {wordBuffer ? wordBuffer.split('').map((char, i) => (
-                      <span key={`${char}-${i}`} className="bg-slate-800 text-white font-black text-lg px-2.5 py-1 rounded-lg border border-slate-600 shadow-sm flex-shrink-0">{char === ' ' ? '\u00A0' : char}</span>
-                   )) : <span className="text-slate-500 italic text-sm py-1">Haz señas...</span>}
-                 <motion.span animate={{ opacity: [1, 0, 1] }} transition={{ repeat: Infinity, duration: 1 }} className="w-2 h-6 bg-sky-500 rounded-full ml-1 flex-shrink-0"></motion.span>
-              </div>
-           </div>
-           <div className="flex gap-2 flex-none">
-              <button onClick={handleManualDelete} className="p-2 bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 rounded-lg border border-slate-700"><Eraser className="w-4 h-4" /></button>
-              <button onClick={handleManualSend} disabled={!wordBuffer} className="p-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:bg-slate-800 text-white rounded-lg shadow-lg"><Send className="w-4 h-4" /></button>
-           </div>
-        </motion.div>
-      )}
-
-      {(activeWorkflow === 'translate' || activeWorkflow === 'review') && (
-        <>
-        <div role="status" aria-live="assertive" aria-atomic="true" className="sr-only">
-          {prediction !== 'Esperando...' ? `Seña detectada: ${prediction}, confianza ${confidence}%` : ''}
-        </div>
-        <div className="camera-status-grid grid grid-cols-3 gap-2 mt-3 flex-none">
-          <div className="camera-status-card rounded-xl border border-white/10 bg-slate-950/50 p-3">
-            <p className="text-[10px] uppercase font-bold text-slate-500 mb-1">Seña actual</p>
-            <p className="text-xl font-black text-emerald-300 truncate">{prediction}</p>
-          </div>
-          <div className="camera-status-card rounded-xl border border-white/10 bg-slate-950/50 p-3">
-            <p className="text-[10px] uppercase font-bold text-slate-500 mb-1">Confianza</p>
-            <p className="text-xl font-black text-sky-300">{confidence}%</p>
-          </div>
-          <div className="camera-status-card rounded-xl border border-white/10 bg-slate-950/50 p-3">
-            <p className="text-[10px] uppercase font-bold text-slate-500 mb-1">Frase en construcción</p>
-            <p className="text-sm font-bold text-white truncate">{wordBuffer || 'Sin palabras todavía'}</p>
-          </div>
-        </div>
-        </>
-      )}
-
+      {/* CONTROLES + TABLERO INFERIOR */}
       <div className="camera-controls mt-3 flex-none flex flex-col gap-3 pr-0 sm:pr-2">
-        {!isLocked && !kioskMode && (
-          <div className="grid grid-cols-2 gap-2 flex-none">
-            {mode === 'CAPTURING' ? (
-               <button onClick={stopCapture} className="col-span-2 bg-rose-600 text-white py-2.5 rounded-xl font-bold shadow-md relative overflow-hidden flex items-center justify-center transition-all">
-                  <div className="absolute left-0 top-0 h-full bg-rose-800 transition-all duration-150" style={{ width: `${captureCount}%` }}></div>
-                  <span className="relative z-10 flex items-center gap-2">
-                     <Activity className="w-5 h-5 animate-pulse text-white" /> 
-                     Grabando '{captureLabel}': {captureCount}/100 (Clic para cancelar)
-                  </span>
-               </button>
-            ) : (
-               <button onClick={() => setModal('PROMPT_SIGN')} disabled={!isCameraActive || !apiStatus || mode === 'ACADEMY'} className="bg-sky-600 text-white py-2.5 rounded-xl font-bold disabled:opacity-50"><Camera className="inline w-4 h-4 mr-2"/> Nueva Seña</button>
-            )}
-            <button onClick={handleTrainModel} disabled={mode === 'CAPTURING' || !apiStatus || mode === 'ACADEMY'} className="bg-amber-600 text-white py-2.5 rounded-xl font-bold disabled:opacity-50"><Cpu className="inline w-4 h-4 mr-2"/> Entrenar</button>
-            
-            <button onClick={togglePredictMode} disabled={!isCameraActive || mode === 'CAPTURING' || !apiStatus || mode === 'ACADEMY'} className={`${mode === 'PREDICTING' ? 'bg-rose-600' : 'bg-emerald-600'} text-white py-2.5 rounded-xl font-bold col-span-1 disabled:opacity-50 shadow-lg`}>
-              {mode === 'PREDICTING' ? 'Detener traducción' : 'Iniciar traducción'}
-            </button>
-            
-            <button onClick={toggleAcademyMode} disabled={!isCameraActive || mode === 'CAPTURING' || mode === 'PREDICTING' || !apiStatus} className={`${mode === 'ACADEMY' ? 'bg-rose-600' : 'bg-purple-600 hover:bg-purple-500'} text-white py-2.5 rounded-xl font-bold col-span-1 disabled:opacity-50 shadow-lg flex items-center justify-center gap-2 transition-colors`}>
-              <GraduationCap className="w-5 h-5" /> {mode === 'ACADEMY' ? 'Salir' : 'Academia'}
-            </button>
+        <ControlButtons
+          isLocked={isLocked} kioskMode={kioskMode} mode={mode}
+          isCameraActive={isCameraActive} apiStatus={apiStatus}
+          captureLabel={captureLabel} captureCount={captureCount}
+          setModal={setModal} stopCapture={stopCapture}
+          handleTrainModel={handleTrainModel}
+          togglePredictMode={togglePredictMode} toggleAcademyMode={toggleAcademyMode}
+        />
 
-            <button onClick={() => setModal('CONFIRM_RESET')} disabled={mode === 'CAPTURING' || !apiStatus || mode === 'ACADEMY'} className="col-span-2 bg-slate-800 hover:bg-rose-900/50 text-rose-400 py-1.5 rounded-xl font-bold border border-slate-700 text-sm mt-1 transition-colors">
-              Resetear Base de Datos (Modo 2 Manos)
-            </button>
-          </div>
-        )}
-
-        {/* TABLERO INFERIOR (TRADUCCION O GAMIFICACION) */}
-        <div className={`${showTechnicalMode || mode === 'ACADEMY' ? 'flex' : 'hidden'} bg-slate-800/80 border border-slate-700 rounded-xl p-4 flex-col justify-center shadow-inner relative overflow-hidden flex-none mt-auto`}>
-           <div className="flex justify-between items-end mb-2 z-10">
-              {mode === 'ACADEMY' ? (
-                 <>
-                   {/* ESTADISTICAS DEL ESTUDIANTE */}
-                   <div className="flex flex-col gap-1 w-full">
-                       <div className="flex justify-between w-full">
-                           <div>
-                             <p className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">Nivel {userLevel}</p>
-                             <div className="font-black text-amber-400 text-2xl flex items-center gap-1">
-                               <Star className="w-5 h-5 fill-amber-400 text-amber-400"/> {academyScore} <span className="text-sm text-slate-500">/ {xpNeeded}</span>
-                             </div>
-                           </div>
-                           <div className="text-right">
-                             <p className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">Racha</p>
-                             <div className={`font-black text-2xl flex items-center justify-end gap-1 ${comboStreak > 1 ? 'text-orange-500 animate-pulse' : 'text-slate-500'}`}>
-                               {comboStreak}x <Flame className={`w-5 h-5 ${comboStreak > 1 ? 'fill-orange-500 text-orange-500' : 'text-slate-500'}`}/>
-                             </div>
-                           </div>
-                       </div>
-                       {/* Barra de Experiencia (XP) */}
-                       <div className="w-full bg-slate-900 rounded-full h-1.5 mt-1 border border-slate-700 overflow-hidden relative">
-                           <motion.div 
-                             initial={{ width: 0 }}
-                             animate={{ width: `${(academyScore / xpNeeded) * 100}%` }}
-                             className="bg-gradient-to-r from-amber-600 to-yellow-400 h-full transition-all duration-300 shadow-[0_0_10px_rgba(251,191,36,0.8)]" 
-                           />
-                       </div>
-                   </div>
-                 </>
-              ) : (
-                 <>
-                   <div>
-                       <p className="text-slate-400 text-xs font-bold uppercase">Última seña</p>
-                       <div className="font-black text-emerald-400 text-2xl sm:text-3xl">{prediction}</div>
-                   </div>
-                   <div className="text-right">
-                       <p className="text-slate-400 text-xs font-bold uppercase">Certeza</p>
-                       <p className="font-bold text-sky-400 text-lg sm:text-xl">{confidence}%</p>
-                   </div>
-                 </>
-              )}
-           </div>
-           
-           {mode !== 'ACADEMY' && (
-             <div className="w-full bg-slate-900 rounded-full h-2 mt-2 border border-slate-700 overflow-hidden relative z-10">
-                <div className="bg-gradient-to-r from-emerald-500 to-sky-400 h-full transition-all duration-300" style={{ width: `${confidence}%` }}></div>
-             </div>
-           )}
-
-           {!kioskMode && mode !== 'ACADEMY' && (
-             <div className="mt-4 pt-3 border-t border-slate-700/50 flex items-center gap-3 z-10">
-                <Sliders className="w-4 h-4 text-slate-400" />
-                <span className="text-xs font-bold text-slate-400 whitespace-nowrap">Sensibilidad ({confidenceThreshold}%)</span>
-                <input type="range" min="40" max="95" value={confidenceThreshold} onChange={(e) => handleThresholdChange(e.target.value)} className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-500"/>
-             </div>
-           )}
-        </div>
+        <BottomPanel
+          showTechnicalMode={showTechnicalMode} kioskMode={kioskMode} mode={mode}
+          prediction={prediction} confidence={confidence}
+          academyScore={academyScore} xpNeeded={xpNeeded} userLevel={userLevel} comboStreak={comboStreak}
+          confidenceThreshold={confidenceThreshold} handleThresholdChange={handleThresholdChange}
+        />
       </div>
     </div>
   );
 };
 export default CameraPanel;
-

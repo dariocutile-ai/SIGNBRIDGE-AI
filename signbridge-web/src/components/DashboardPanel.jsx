@@ -78,12 +78,17 @@ const DashboardPanel = ({ onClose }) => {
   );
 
   const recentRows = stats?.recent_predictions || [];
-  const modelAccuracy = modelStats?.accuracy_percent ?? (modelStats?.accuracy ? Math.round(modelStats.accuracy * 1000) / 10 : 0);
   const liveSystem = systemMetrics?.system || {};
   const liveActivity = systemMetrics?.activity || {};
   const liveAiStatus = systemMetrics?.ai || aiStatus;
   const liveModel = systemMetrics?.model || {};
-
+  const modelAccuracy = modelStats?.accuracy_percent ?? (modelStats?.accuracy != null ? Math.round(modelStats.accuracy * 1000) / 10 : null);
+  const modelHasVerifiedEvaluation = modelAccuracy != null && Boolean(modelStats?.evaluation_method);
+  const modelCardValue = liveModel.ready || modelStats?.available
+    ? modelHasVerifiedEvaluation
+      ? `${modelAccuracy}%`
+      : modelStats?.evaluation_status === 'legacy_metric_unverified' ? 'No verificada' : 'Sin evaluación'
+    : 'Sin modelo';
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xl">
       <section className="panel-surface max-h-[92vh] w-full max-w-6xl overflow-hidden rounded-2xl" role="dialog" aria-modal="true" aria-labelledby="dashboard-title">
@@ -91,11 +96,11 @@ const DashboardPanel = ({ onClose }) => {
           <div>
             <h2 id="dashboard-title" className="flex items-center gap-2 text-xl font-black text-white">
               <BarChart3 className="h-5 w-5 text-sky-400" />
-              EstadÃ­sticas
+              Estadísticas
             </h2>
-            <p className="mt-1 text-sm text-slate-400">Actividad de sesiÃ³n, confianza y mÃ©tricas del modelo local.</p>
+            <p className="mt-1 text-sm text-slate-400">Actividad de sesión, confianza y métricas del modelo local.</p>
           </div>
-          <button aria-label="Cerrar estadÃ­sticas" onClick={onClose} className="icon-button control-button text-slate-300 hover:text-white">
+          <button aria-label="Cerrar estadísticas" onClick={onClose} className="icon-button control-button text-slate-300 hover:text-white">
             <X className="h-4 w-4" />
           </button>
         </header>
@@ -104,7 +109,7 @@ const DashboardPanel = ({ onClose }) => {
           {loading && (
             <div className="flex min-h-[320px] items-center justify-center text-slate-300">
               <Loader2 className="mr-2 h-5 w-5 animate-spin text-sky-400" />
-              Cargando mÃ©tricas del sistema...
+              Cargando métricas del sistema...
             </div>
           )}
 
@@ -112,7 +117,7 @@ const DashboardPanel = ({ onClose }) => {
             <div className="rounded-2xl border border-amber-500/25 bg-amber-500/10 p-5 text-amber-100">
               <div className="flex items-center gap-2 font-black">
                 <AlertTriangle className="h-5 w-5" />
-                Dashboard sin conexiÃ³n
+                Dashboard sin conexión
               </div>
               <p className="mt-2 text-sm text-amber-100/80">{error} Inicia el servidor Python para ver datos en tiempo real.</p>
             </div>
@@ -123,9 +128,9 @@ const DashboardPanel = ({ onClose }) => {
               <div className="grid gap-3 md:grid-cols-6">
                 <StatCard icon={Activity} label="Predicciones" value={liveActivity.total_predictions ?? stats?.total_predictions ?? 0} />
                 <StatCard icon={Gauge} label="Latencia media" value={`${liveActivity.average_latency_ms ?? 0} ms`} tone="emerald" />
-                <StatCard icon={Trophy} label="Top seÃ±a" value={stats?.top_sign || 'N/A'} tone="amber" />
+                <StatCard icon={Trophy} label="Top seña" value={stats?.top_sign || 'N/A'} tone="amber" />
                 <StatCard icon={Clock} label="Uptime" value={`${Math.round((systemMetrics?.uptime_seconds || 0) / 60)} min`} />
-                <StatCard icon={Database} label="Modelo" value={liveModel.ready || modelStats?.available ? `${modelAccuracy || 0}%` : 'Sin dato'} tone={liveModel.ready || modelStats?.available ? 'emerald' : 'rose'} />
+                <StatCard icon={Database} label="Evaluación del modelo" value={modelCardValue} tone={modelHasVerifiedEvaluation ? 'emerald' : (liveModel.ready || modelStats?.available ? 'amber' : 'rose')} />
                 <StatCard icon={Brain} label="IA APIs" value={Object.values(liveAiStatus?.providers || {}).filter((item) => item.configured).length || 0} tone={liveAiStatus ? 'emerald' : 'amber'} />
               </div>
 
@@ -152,7 +157,7 @@ const DashboardPanel = ({ onClose }) => {
 
               <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
                 <div className="min-w-0 rounded-2xl border border-white/10 bg-slate-950/45 p-5">
-                  <h3 className="mb-4 text-sm font-black uppercase tracking-wide text-slate-300">Top 10 seÃ±as detectadas</h3>
+                  <h3 className="mb-4 text-sm font-black uppercase tracking-wide text-slate-300">Top 10 señas detectadas</h3>
                   <div className="h-72 min-h-72 min-w-0 overflow-x-auto">
                     {chartsReady && (
                       <BarChart width={720} height={288} data={signsChartData}>
@@ -168,7 +173,7 @@ const DashboardPanel = ({ onClose }) => {
                 </div>
 
                 <div className="min-w-0 rounded-2xl border border-white/10 bg-slate-950/45 p-5">
-                  <h3 className="mb-4 text-sm font-black uppercase tracking-wide text-slate-300">DistribuciÃ³n</h3>
+                  <h3 className="mb-4 text-sm font-black uppercase tracking-wide text-slate-300">Distribución</h3>
                   <div className="flex h-72 min-h-72 min-w-0 justify-center overflow-x-auto">
                     {chartsReady && (
                       <PieChart width={360} height={288}>
@@ -198,14 +203,14 @@ const DashboardPanel = ({ onClose }) => {
 
               <div className="rounded-2xl border border-white/10 bg-slate-950/45 p-5">
                 <h3 className="mb-4 flex items-center gap-2 text-sm font-black uppercase tracking-wide text-slate-300">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-300" /> Ãšltimas 20 predicciones
+                  <CheckCircle2 className="h-4 w-4 text-emerald-300" /> Últimas 20 predicciones
                 </h3>
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[640px] text-left text-sm">
                     <thead className="text-xs uppercase text-slate-500">
                       <tr>
                         <th className="py-2">Hora</th>
-                        <th>SeÃ±a</th>
+                        <th>Seña</th>
                         <th>Confianza</th>
                         <th>Latencia</th>
                       </tr>

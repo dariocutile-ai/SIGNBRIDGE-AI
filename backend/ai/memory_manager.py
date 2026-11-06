@@ -1,6 +1,8 @@
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 from threading import Lock
+from typing import Iterator
 
 
 class MemoryManager:
@@ -17,8 +19,18 @@ class MemoryManager:
         conn.row_factory = sqlite3.Row
         return conn
 
+    @contextmanager
+    def _connection(self) -> Iterator[sqlite3.Connection]:
+        """Commit or roll back one operation, then always release its handle."""
+        conn = self._connect()
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
+
     def _init_db(self) -> None:
-        with self._lock, self._connect() as conn:
+        with self._lock, self._connection() as conn:
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS ai_messages (
@@ -47,7 +59,7 @@ class MemoryManager:
         provider: str | None = None,
         model: str | None = None,
     ) -> None:
-        with self._lock, self._connect() as conn:
+        with self._lock, self._connection() as conn:
             conn.execute(
                 """
                 INSERT INTO ai_messages(session_id, role, content, provider, model)
@@ -57,7 +69,7 @@ class MemoryManager:
             )
 
     def recent_messages(self, session_id: str, limit: int = 8) -> list[dict]:
-        with self._lock, self._connect() as conn:
+        with self._lock, self._connection() as conn:
             rows = conn.execute(
                 """
                 SELECT role, content, provider, model, created_at
@@ -73,4 +85,10 @@ class MemoryManager:
     def summarize_recent(self, session_id: str, limit: int = 8) -> str:
         messages = self.recent_messages(session_id, limit=limit)
         return "\n".join(f"{item['role']}: {item['content']}" for item in messages)
+
+    def clear_all(self) -> int:
+        """Delete persisted conversation text at the operator's explicit request."""
+        with self._lock, self._connection() as conn:
+            cursor = conn.execute("DELETE FROM ai_messages")
+            return cursor.rowcount
 

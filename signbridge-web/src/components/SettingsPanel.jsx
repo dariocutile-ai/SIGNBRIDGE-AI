@@ -19,6 +19,7 @@ const SETTINGS_SECTIONS = [
       { id: 'ai_provider', label: 'Proveedor IA', type: 'select', options: [{ label: 'Automatico', value: 'auto' }, { label: 'Gemini', value: 'gemini' }, { label: 'Groq', value: 'groq' }, { label: 'OpenRouter', value: 'openrouter' }, { label: 'Offline', value: 'offline' }] },
       { id: 'ai_model', label: 'Modelo personalizado', type: 'text', placeholder: 'Usar modelo por defecto' },
       { id: 'offline_mode', label: 'Forzar modo offline', type: 'toggle' },
+      { id: 'allow_external_ai', label: 'Permitir enviar texto del chat a proveedores externos', description: 'Requiere además habilitarlo en el backend. Desactívalo para usar solo el modo local.', type: 'toggle' },
       { id: 'voice_enabled', label: 'Respuestas habladas', type: 'toggle' },
     ],
   },
@@ -57,7 +58,7 @@ const SETTINGS_SECTIONS = [
     settings: [
       { id: 'log_predictions', label: 'Guardar log de predicciones', type: 'toggle' },
       { id: 'export_session', label: 'Exportar sesión actual', type: 'button' },
-      { id: 'clear_logs', label: 'Limpiar historial de logs', type: 'button', danger: true },
+      { id: 'clear_chat_memory', label: 'Borrar memoria del chat', type: 'button', danger: true },
     ],
   },
 ];
@@ -129,6 +130,7 @@ const SettingsPanel = ({ settings, onChange, onClose, onAction }) => {
     return (
       <button
         type="button"
+        aria-label={`Ejecutar: ${setting.label}`}
         onClick={() => onAction?.(setting.id)}
         className={`rounded-xl px-3 py-2 text-sm font-black ${setting.danger ? 'bg-rose-500/15 text-rose-200 border border-rose-500/25' : 'bg-sky-500 text-slate-950'}`}
       >
@@ -170,7 +172,10 @@ const SettingsPanel = ({ settings, onChange, onClose, onAction }) => {
                   <div className="space-y-3">
                     {section.settings.map((setting) => (
                       <div key={setting.id} className="flex flex-col gap-2 rounded-xl border border-white/5 bg-white/[0.03] p-3 sm:flex-row sm:items-center sm:justify-between">
-                        <span className="text-sm font-bold text-slate-200">{setting.label}</span>
+                        <div>
+                          <span className="text-sm font-bold text-slate-200">{setting.label}</span>
+                          {setting.description && <p className="mt-1 max-w-lg text-xs leading-relaxed text-slate-400">{setting.description}</p>}
+                        </div>
                         {renderControl(setting)}
                       </div>
                     ))}

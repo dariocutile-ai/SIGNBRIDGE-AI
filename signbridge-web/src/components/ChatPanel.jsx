@@ -24,7 +24,9 @@ import 'jspdf-autotable';
 import { apiService } from '../services/api';
 import { useAIStreamingSocket } from '../hooks/useAIStreamingSocket';
 import { utils } from '../utils/helpers';
+import { hasCompleteSignAsset } from '../utils/signAssets';
 import SignAvatar from './SignAvatar';
+import { useAvatarStore } from '../avatar/avatarStore';
 
 const VoiceVisualizer = ({ appLanguage }) => (
   <div className="flex h-full w-full items-center gap-3 rounded-xl border border-rose-400/30 bg-rose-500/20 px-4 backdrop-blur-md">
@@ -61,19 +63,7 @@ const SemanticNlpMessage = ({ rawMessage, time, isMuted, appLanguage, settings =
   const [displayText, setDisplayText] = useState('');
   const [finalText, setFinalText] = useState('');
 
-  const getFallbackNlp = useCallback((text, lang) => {
-    const t = text.toUpperCase();
-    if (lang === 'en') {
-      if (t.includes('AYUDA')) return 'I need help urgently.';
-      if (t.includes('HOLA')) return 'Hello, good morning.';
-      return `${t.charAt(0).toUpperCase()}${t.slice(1).toLowerCase()}.`;
-    }
-    if (t.includes('AYUDA') && t.includes('PODER')) return 'Â¿Me podrÃ­a ayudar, por favor?';
-    if (t.includes('AYUDA')) return 'Necesito ayuda con urgencia.';
-    if (t.includes('HOLA') && t.includes('DINERO')) return 'Hola, necesito hacer un retiro de dinero.';
-    if (t.includes('HOLA')) return 'Hola, muy buenos dÃ­as.';
-    return `${t.charAt(0).toUpperCase()}${t.slice(1).toLowerCase()}.`;
-  }, []);
+  const getFallbackNlp = useCallback((text) => text, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -81,7 +71,7 @@ const SemanticNlpMessage = ({ rawMessage, time, isMuted, appLanguage, settings =
       setStatus('PROCESSING');
       setDisplayText('');
       try {
-        const provider = settings.offline_mode ? 'offline' : settings.ai_provider || 'auto';
+        const provider = settings.offline_mode || settings.allow_external_ai !== true ? 'offline' : settings.ai_provider || 'auto';
         const data = await apiService.correctSignPhrase({
           text: cleanRawText,
           provider,
@@ -108,7 +98,7 @@ const SemanticNlpMessage = ({ rawMessage, time, isMuted, appLanguage, settings =
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [appLanguage, cleanRawText, getFallbackNlp, isMuted, settings.ai_model, settings.ai_provider, settings.offline_mode]);
+  }, [appLanguage, cleanRawText, getFallbackNlp, isMuted, settings.ai_model, settings.ai_provider, settings.allow_external_ai, settings.offline_mode]);
 
   useEffect(() => {
     if (status !== 'TYPING') return undefined;
@@ -131,7 +121,7 @@ const SemanticNlpMessage = ({ rawMessage, time, isMuted, appLanguage, settings =
       className="mb-4 flex w-full flex-col items-start"
     >
       <span className="mb-1 flex items-center gap-1 text-[10px] font-bold text-emerald-400">
-        <Hand className="h-3 w-3" /> {appLanguage === 'en' ? 'Detected sign' : 'SeÃ±a detectada'} ({time})
+        <Hand className="h-3 w-3" /> {appLanguage === 'en' ? 'Classified sign labels' : 'Etiquetas clasificadas; frase por verificar'} ({time})
       </span>
       <div className="max-w-[90%] rounded-2xl rounded-tl-sm border border-white/10 bg-white/5 px-4 py-4 text-sm text-slate-100 shadow-lg backdrop-blur-xl">
         <div className="mb-3 flex items-start gap-2 opacity-75">
@@ -139,6 +129,9 @@ const SemanticNlpMessage = ({ rawMessage, time, isMuted, appLanguage, settings =
           <div className="mt-0.5 font-mono uppercase tracking-wider">{cleanRawText}</div>
         </div>
         <div className="border-t border-white/10 pt-3">
+          <p className="mb-2 text-[10px] font-semibold text-amber-200">
+            {appLanguage === 'en' ? 'Automatic wording suggestion; not validated LSBO grammar. Check meaning and order with a fluent signer.' : 'Sugerencia automática de texto; no valida gramática LSBO. Confirma sentido y orden con una persona conocedora.'}
+          </p>
           {status === 'PROCESSING' && <TypingDots appLanguage={appLanguage} />}
           {(status === 'TYPING' || status === 'DONE') && (
             <div className="flex items-start gap-2">
@@ -175,7 +168,7 @@ const ChatPanel = ({ apiStatus, chatLog, setChatLog, isMuted, setIsMuted, focusM
   const frequentSigns = useMemo(() => {
     const counts = new Map();
     chatLog
-      .filter((entry) => entry.role === 'seÃ±a')
+      .filter((entry) => entry.role === 'seña')
       .forEach((entry) => {
         const clean = entry.msg.replace(/\[.*?\]/g, '').trim();
         clean.split(/\s+/).filter(Boolean).forEach((sign) => counts.set(sign, (counts.get(sign) || 0) + 1));
@@ -188,12 +181,21 @@ const ChatPanel = ({ apiStatus, chatLog, setChatLog, isMuted, setIsMuted, focusM
     if (!isMuted) utils.playSound('send', isMuted);
 
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    setChatLog((prev) => [...prev, { role: 'usuario', msg: textToProcess, time: timeStr }]);
+    const signCaption = hasCompleteSignAsset(textToProcess)
+      ? (appLanguage === 'en' ? 'Local sign animation available.' : 'Seña visual local disponible.')
+      : (appLanguage === 'en'
+        ? 'No complete local sign is registered; showing manual fingerspelling with the available alphabet.'
+        : 'No hay una seña completa registrada; se muestra el deletreo manual con el alfabeto disponible.');
+    setChatLog((prev) => [
+      ...prev,
+      { role: 'usuario', msg: textToProcess, time: timeStr },
+      { role: 'bot', msg: signCaption, originalText: textToProcess, time: timeStr },
+    ]);
     triggerTriageNLP?.(textToProcess);
 
     setIsAiThinking(true);
     try {
-      const provider = settings.offline_mode ? 'offline' : settings.ai_provider || 'auto';
+      const provider = settings.offline_mode || settings.allow_external_ai !== true ? 'offline' : settings.ai_provider || 'auto';
       const responseId = `ai-${Date.now()}`;
       const streamStarted = await sendStreamingMessage({
         event: 'chat',
@@ -233,6 +235,7 @@ const ChatPanel = ({ apiStatus, chatLog, setChatLog, isMuted, setIsMuted, focusM
               }
               : entry
           )));
+          useAvatarStore.getState().say(data.text);
           setIsAiThinking(false);
         },
       });
@@ -248,6 +251,7 @@ const ChatPanel = ({ apiStatus, chatLog, setChatLog, isMuted, setIsMuted, focusM
         context: `Contexto=${industryContext}; idioma=${appLanguage}; modo=${settings.offline_mode ? 'offline' : 'online'}`,
       });
       if (!isMuted) utils.playSound('receive', isMuted);
+      useAvatarStore.getState().say(data.text);
       setChatLog((prev) => [
         ...prev,
         {
@@ -274,7 +278,7 @@ const ChatPanel = ({ apiStatus, chatLog, setChatLog, isMuted, setIsMuted, focusM
     } finally {
       setIsAiThinking(false);
     }
-  }, [appLanguage, industryContext, isMuted, sendStreamingMessage, setChatLog, settings.ai_model, settings.ai_provider, settings.offline_mode, triggerTriageNLP]);
+  }, [appLanguage, industryContext, isMuted, sendStreamingMessage, setChatLog, settings.ai_model, settings.ai_provider, settings.allow_external_ai, settings.offline_mode, triggerTriageNLP]);
 
   const handleSendMessage = () => {
     if (!inputText.trim()) return;
@@ -323,18 +327,18 @@ const ChatPanel = ({ apiStatus, chatLog, setChatLog, isMuted, setIsMuted, focusM
     if (industryContext === 'banco') {
       setSuggestedReplies(appLanguage === 'en'
         ? ['Do you want to withdraw?', 'Go to the window', 'Sign this document', 'Your ID, please']
-        : ['Â¿Desea hacer un retiro?', 'Pase a ventanilla', 'Firme este documento', 'Su carnet, por favor']);
+        : ['¿Desea hacer un retiro?', 'Pase a ventanilla', 'Firme este documento', 'Su carnet, por favor']);
       return;
     }
     if (industryContext === 'hospital') {
       setSuggestedReplies(appLanguage === 'en'
         ? ['Go to triage', 'Do you have health insurance?', 'The doctor will see you']
-        : ['Pase a triaje', 'Â¿Tiene seguro de salud?', 'El doctor le atenderÃ¡']);
+        : ['Pase a triaje', '¿Tiene seguro de salud?', 'El doctor le atenderá']);
       return;
     }
     setSuggestedReplies(appLanguage === 'en'
       ? ['Hello! How can I help?', 'Paperwork', 'Advice', 'EMERGENCY']
-      : ['Â¡Hola! Â¿En quÃ© le ayudo?', 'TrÃ¡mites', 'AsesorÃ­a', 'EMERGENCIA']);
+      : ['¡Hola! ¿En qué le ayudo?', 'Trámites', 'Asesoría', 'EMERGENCIA']);
   }, [industryContext, appLanguage]);
 
   const copySession = async () => {
@@ -347,18 +351,18 @@ const ChatPanel = ({ apiStatus, chatLog, setChatLog, isMuted, setIsMuted, focusM
       const doc = new jsPDF();
       doc.setFontSize(18);
       doc.setTextColor(14, 165, 233);
-      doc.text('SignBridge AI - Registro de TraducciÃ³n Oficial', 14, 22);
+      doc.text('SignBridge AI - Registro de sesión (no certificado)', 14, 22);
       doc.setFontSize(10);
       doc.setTextColor(100, 100, 100);
       doc.text(`Fecha: ${new Date().toLocaleDateString()} | Hora: ${new Date().toLocaleTimeString()}`, 14, 30);
-      doc.text(`Contexto de OperaciÃ³n: ${industryContext.toUpperCase()}`, 14, 35);
+      doc.text(`Contexto de Operación: ${industryContext.toUpperCase()}`, 14, 35);
       doc.autoTable({
         startY: 45,
-        head: [['Hora', 'Emisor', 'Mensaje Traducido']],
+        head: [['Hora', 'Origen', 'Contenido']],
         body: chatLog.map((log) => [
           log.time,
-          log.role === 'usuario' ? 'Operador' : log.role === 'bot' ? 'Avatar LSBO' : 'Usuario Sordo',
-          log.originalText ? `(TraducciÃ³n) ${log.originalText}` : log.msg,
+          log.role === 'usuario' ? 'Operador' : log.role === 'bot' ? 'Representación visual' : 'Seña reconocida',
+          log.originalText ? `(Texto original) ${log.originalText}` : log.msg,
         ]),
         theme: 'grid',
         headStyles: { fillColor: [14, 165, 233], textColor: [255, 255, 255], fontStyle: 'bold' },
@@ -378,27 +382,27 @@ const ChatPanel = ({ apiStatus, chatLog, setChatLog, isMuted, setIsMuted, focusM
   };
 
   return (
-    <div className={`chat-panel-root panel-surface rounded-2xl p-4 flex flex-col transition-all duration-500 h-full min-h-0 w-full overflow-hidden ${isDrawer ? 'chat-panel-root-drawer' : ''} ${focusMode ? 'chat-panel-root-focused' : ''}`}>
+    <div className={`chat-panel-root panel-surface rounded-2xl p-3 sm:p-4 flex flex-col transition-all duration-300 h-full min-h-0 w-full overflow-hidden ${isDrawer ? 'chat-panel-root-drawer' : ''} ${focusMode ? 'chat-panel-root-focused' : ''}`}>
       <div className="mb-4 flex flex-none items-center justify-between px-1">
         <h2 className="flex items-center gap-2 text-lg font-black tracking-tight text-white">
           <MessageSquare className="h-5 w-5 text-sky-400" /> {appLanguage === 'en' ? 'AI Chat' : 'Chat IA'}
         </h2>
         <div className="flex gap-2">
-          <button aria-label="Activar o silenciar audio" onClick={() => setIsMuted(!isMuted)} className={`rounded-xl border p-2 ${isMuted ? 'border-rose-500/50 bg-rose-500/20 text-rose-400' : 'border-white/10 bg-white/5 text-slate-300'}`}>
+          <button aria-label="Activar o silenciar audio" title={isMuted ? 'Activar audio' : 'Silenciar audio'} onClick={() => setIsMuted(!isMuted)} className={`chat-action-button ${isMuted ? 'text-rose-300' : 'text-slate-300'}`}>
             {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
           </button>
-          <button aria-label="Copiar sesiÃ³n" onClick={copySession} className="rounded-xl border border-white/10 bg-white/5 p-2 text-slate-300 hover:text-sky-300">
+          <button aria-label="Copiar sesión" title="Copiar sesión" onClick={copySession} className="chat-action-button text-slate-300 hover:text-sky-300">
             <Copy className="h-4 w-4" />
           </button>
-          <button aria-label="Exportar PDF" onClick={exportPDF} className="rounded-xl border border-white/10 bg-white/5 p-2 text-slate-300 hover:text-emerald-400">
+          <button aria-label="Exportar PDF" title="Exportar sesión como PDF" onClick={exportPDF} className="chat-action-button text-slate-300 hover:text-emerald-300">
             <Download className="h-4 w-4" />
           </button>
           {!isDrawer && !kioskMode && (
             <>
-              <button aria-label="Alternar foco del chat" onClick={() => setFocusMode(!focusMode)} className="hidden rounded-xl border border-white/10 bg-white/5 p-2 text-slate-300 hover:text-purple-400 lg:block">
+              <button aria-label="Alternar foco del chat" title={focusMode ? 'Salir del modo de enfoque' : 'Enfocar el chat'} onClick={() => setFocusMode(!focusMode)} className="chat-action-button hidden text-slate-300 hover:text-purple-300 lg:block">
                 {focusMode ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
               </button>
-              <button aria-label="Limpiar chat" onClick={() => setChatLog([])} className="rounded-xl border border-white/10 bg-white/5 p-2 text-slate-300 hover:text-rose-400">
+              <button aria-label="Limpiar chat" title="Limpiar chat" onClick={() => setChatLog([])} className="chat-action-button text-slate-300 hover:text-rose-300">
                 <Trash2 className="h-4 w-4" />
               </button>
             </>
@@ -415,10 +419,11 @@ const ChatPanel = ({ apiStatus, chatLog, setChatLog, isMuted, setIsMuted, focusM
         <div className="relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
           <input
+            aria-label={appLanguage === 'en' ? 'Search this session' : 'Buscar en esta sesión'}
             value={chatSearch}
             onChange={(e) => setChatSearch(e.target.value)}
-            placeholder={appLanguage === 'en' ? 'Search session...' : 'Buscar en la sesiÃ³n...'}
-            className="w-full rounded-xl border border-white/10 bg-slate-950/50 py-2.5 pl-9 pr-3 text-sm text-white outline-none placeholder:text-slate-600"
+            placeholder={appLanguage === 'en' ? 'Search session...' : 'Buscar en la sesión...'}
+            className="w-full rounded-xl border border-white/10 bg-slate-950/50 py-2.5 pl-9 pr-3 text-sm text-white outline-none placeholder:text-slate-400"
           />
         </div>
         {frequentSigns.length > 0 && (
@@ -434,7 +439,7 @@ const ChatPanel = ({ apiStatus, chatLog, setChatLog, isMuted, setIsMuted, focusM
 
       <div
         role="log"
-        aria-label="Historial de traducciÃ³n"
+        aria-label="Historial de comunicación"
         aria-live="polite"
         className={`mb-3 flex flex-1 flex-col overflow-y-auto rounded-3xl border p-4 shadow-[0_8px_32px_0_rgba(0,0,0,0.3)] transition-all sm:p-5 ${kioskMode ? 'border-white/5 bg-black/40 backdrop-blur-2xl' : 'border-white/10 bg-slate-900/30 backdrop-blur-xl'}`}
         style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(255,255,255,0.1) transparent' }}
@@ -444,12 +449,19 @@ const ChatPanel = ({ apiStatus, chatLog, setChatLog, isMuted, setIsMuted, focusM
             <div className="mb-4 rounded-full border border-white/10 bg-white/5 p-6">
               <Sparkles className="h-10 w-10 text-sky-400 opacity-80" />
             </div>
-            <p className="text-sm font-medium sm:text-base">{chatSearch ? 'Sin resultados' : appLanguage === 'en' ? 'AI channel ready' : 'Canal IA listo'}</p>
+            <p className="text-sm font-semibold sm:text-base">{chatSearch ? (appLanguage === 'en' ? 'No results found' : 'Sin resultados') : appLanguage === 'en' ? 'AI channel ready' : 'Canal IA listo'}</p>
+            {!chatSearch && (
+              <p className="mt-2 max-w-xs text-center text-xs leading-relaxed text-slate-500">
+                {appLanguage === 'en'
+                  ? 'Type a message, dictate it, or choose a suggestion to get started.'
+                  : 'Escribe o dicta un mensaje, o elige una sugerencia para comenzar.'}
+              </p>
+            )}
           </motion.div>
         ) : (
           <AnimatePresence>
             {filteredChat.map((log, idx) => {
-              if (log.role === 'seÃ±a') {
+              if (log.role === 'seña') {
                 return <SemanticNlpMessage key={`${log.time}-${idx}`} rawMessage={log.msg} time={log.time} isMuted={isMuted} appLanguage={appLanguage} settings={settings} />;
               }
               const isUser = log.role === 'usuario';
@@ -465,13 +477,13 @@ const ChatPanel = ({ apiStatus, chatLog, setChatLog, isMuted, setIsMuted, focusM
                     {isUser
                       ? (appLanguage === 'en' ? 'Operator' : 'Operador')
                       : isBot
-                        ? (appLanguage === 'en' ? 'Suggested sign response' : 'Respuesta sugerida')
+                      ? (appLanguage === 'en' ? 'Visual sign representation' : 'Representación visual de vocabulario')
                         : `${appLanguage === 'en' ? 'AI assistant' : 'Asistente IA'}${log.provider ? ` · ${log.provider}` : ''}`} ({log.time})
                   </span>
                   <div className={`max-w-[85%] rounded-2xl border px-4 py-3 text-sm shadow-lg backdrop-blur-xl ${isUser ? `${getThemeColors()} rounded-br-sm text-white` : 'rounded-tl-sm border-white/10 bg-white/5 text-slate-100'}`}>
                     {isBot ? (
                       <div className="flex w-full flex-col">
-                        <SignAvatar text={log.originalText} />
+                        <SignAvatar text={log.originalText} appLanguage={appLanguage} />
                         <div className="mt-3 flex items-center gap-2 border-t border-white/10 pt-3 text-xs text-slate-300">
                           <CheckCircle2 className="h-4 w-4 flex-none text-emerald-400" />
                           <span className="italic">{log.msg}</span>
@@ -490,16 +502,16 @@ const ChatPanel = ({ apiStatus, chatLog, setChatLog, isMuted, setIsMuted, focusM
         <div ref={chatEndRef} />
       </div>
 
-      <div className="mb-3 flex flex-none gap-2 overflow-x-auto pb-2" style={{ scrollbarWidth: 'none' }}>
+      <div className="chat-suggestions mb-3 flex flex-none flex-wrap gap-2 pb-1">
         {suggestedReplies.map((reply) => (
-          <button key={reply} onClick={() => handleDirectSend(reply)} className="whitespace-nowrap rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold text-slate-200">
+          <button key={reply} title={reply} onClick={() => handleDirectSend(reply)} className="chat-suggestion-chip rounded-full border border-white/10 px-3 py-2 text-xs font-semibold text-slate-200">
             {reply}
           </button>
         ))}
       </div>
 
       <div className="relative flex flex-none gap-2 rounded-2xl border border-white/10 bg-black/20 p-2 shadow-lg backdrop-blur-2xl">
-        <button aria-label="Dictar mensaje por voz" onClick={toggleListening} className={`z-10 flex items-center justify-center rounded-xl border p-3 ${isListening ? 'animate-pulse border-rose-400 bg-rose-500/80 text-white' : 'border-white/10 bg-white/5 text-slate-300'}`}>
+        <button aria-label="Dictar mensaje por voz" title={isListening ? 'Detener dictado' : 'Dictar mensaje por voz'} onClick={toggleListening} className={`chat-action-button z-10 ${isListening ? 'animate-pulse border-rose-400 bg-rose-500/20 text-rose-200' : 'text-slate-300'}`}>
           {isListening ? <Radio className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
         </button>
         <div className="my-auto flex h-12 flex-1 items-center">
@@ -508,15 +520,16 @@ const ChatPanel = ({ apiStatus, chatLog, setChatLog, isMuted, setIsMuted, focusM
           ) : (
             <input
               type="text"
+              aria-label={appLanguage === 'en' ? 'Write a message' : 'Escribe un mensaje'}
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
-              placeholder={appLanguage === 'en' ? 'Type a message...' : 'Escribe un mensaje para traducir a seÃ±as...'}
+              placeholder={appLanguage === 'en' ? 'Type a message...' : 'Escribe un mensaje para una respuesta visual...'}
               className="h-full w-full border-none bg-transparent px-3 text-sm font-medium text-white outline-none placeholder-slate-400"
             />
           )}
         </div>
-        <button aria-label="Enviar mensaje" onClick={handleSendMessage} className={`z-10 flex items-center justify-center rounded-xl px-5 py-2 font-bold text-white ${getThemeColors().replace('80', '100')}`}>
+        <button aria-label="Enviar mensaje" title={appLanguage === 'en' ? 'Send message' : 'Enviar mensaje'} onClick={handleSendMessage} className={`chat-send-button z-10 flex items-center justify-center rounded-xl px-5 py-2 font-bold text-white ${getThemeColors().replace('80', '100')}`}>
           <Send className="h-5 w-5" />
         </button>
       </div>

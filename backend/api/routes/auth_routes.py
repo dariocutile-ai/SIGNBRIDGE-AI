@@ -1,36 +1,23 @@
-from urllib.parse import parse_qs
+from fastapi import APIRouter, Depends, Request
 
-from fastapi import APIRouter, HTTPException, Request
+from backend.security.auth import login_operator, require_request_operator
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 @router.post("/token")
 async def login_for_access_token(request: Request):
-    content_type = request.headers.get("content-type", "")
-    if "application/json" in content_type:
-        payload = await request.json()
-    else:
-        parsed = parse_qs((await request.body()).decode("utf-8"))
-        payload = {key: values[0] for key, values in parsed.items()}
-
-    username = str(payload.get("username", "")).strip()
-    password = str(payload.get("password", "")).strip()
-    operator = request.app.state.authenticate_operator(username, password)
-    if not operator:
-        raise HTTPException(status_code=401, detail="Credenciales incorrectas")
-
-    return {
-        "access_token": request.app.state.create_access_token({"sub": operator}),
-        "token_type": "bearer",
-        "operator": operator,
-    }
+    return await login_operator(
+        request,
+        request.app.state.operator_hashes,
+        request.app.state.create_access_token,
+    )
 
 
 @router.get("/me")
-def auth_me(request: Request):
+def auth_me(operator: str = Depends(require_request_operator)):
     return {
-        "operator": request.app.state.current_operator,
+        "operator": operator,
         "role": "Operador",
     }
 

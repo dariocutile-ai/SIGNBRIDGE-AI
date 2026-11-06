@@ -16,8 +16,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { apiService } from '../services/api';
 
 const LoginScreen = ({ onLogin }) => {
-  const [operatorId, setOperatorId] = useState('admin');
-  const [password, setPassword] = useState('signbridge2026');
+  const [operatorId, setOperatorId] = useState('');
+  const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [backendOnline, setBackendOnline] = useState(false);
   const [backendChecked, setBackendChecked] = useState(false);
@@ -67,7 +67,7 @@ const LoginScreen = ({ onLogin }) => {
 
   const handleLogin = async (e) => {
     e.preventDefault();
-    if (!operatorId.trim() || !password.trim()) {
+    if (!operatorId.trim() || !password) {
       setError('Completa todos los campos.');
       return;
     }
@@ -75,10 +75,8 @@ const LoginScreen = ({ onLogin }) => {
     setIsLoading(true);
     setError('');
     try {
-      const data = await apiService.login(operatorId.trim(), password.trim());
-      localStorage.setItem('signbridge_token', data.access_token);
-      localStorage.setItem('signbridge_operator', data.operator);
-      onLogin(data.operator);
+      const data = await apiService.login(operatorId.trim(), password);
+      onLogin(data.operator, data.access_token);
     } catch (err) {
       setError(err.message || 'Error de conexión con el servidor.');
     } finally {
@@ -111,7 +109,7 @@ const LoginScreen = ({ onLogin }) => {
                 <div>
                   <h2 id="pin-help-title" className="text-xl font-black text-white">Recuperación de PIN</h2>
                   <p className="mt-2 text-sm leading-relaxed text-slate-400">
-                    Para una demo local usa admin / signbridge2026. En producción, el administrador de la institución debe reiniciar el PIN desde el panel de operadores.
+                    Solicita al administrador local que configure o restablezca tus credenciales de operador.
                   </p>
                 </div>
                 <button aria-label="Cerrar ayuda de PIN" onClick={() => setShowHelp(false)} className="icon-button control-button text-slate-300">
@@ -171,37 +169,41 @@ const LoginScreen = ({ onLogin }) => {
 
           <form onSubmit={handleLogin} className="space-y-5">
             <div>
-              <label className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 block">ID de operador</label>
+              <label htmlFor="operator-id" className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 block">ID de operador</label>
               <div className="relative">
                 <User className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 w-5 h-5" />
                 <input
                   type="text"
+                  id="operator-id"
                   value={operatorId}
                   onChange={(e) => setOperatorId(e.target.value)}
                   placeholder="Ej: OP-9482"
                   autoComplete="username"
+                  required
                   className="w-full bg-slate-950/60 border border-slate-700/80 focus:border-sky-400 rounded-2xl pl-12 pr-4 py-4 text-white outline-none transition-all placeholder:text-slate-600"
                 />
               </div>
             </div>
 
             <div>
-              <label className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 block">PIN de sesión</label>
+              <label htmlFor="operator-password" className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 block">Contraseña de sesión</label>
               <div className="relative">
                 <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 w-5 h-5" />
                 <input
                   type="password"
+                  id="operator-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="PIN seguro"
                   autoComplete="current-password"
+                  required
                   className="w-full bg-slate-950/60 border border-slate-700/80 focus:border-sky-400 rounded-2xl pl-12 pr-4 py-4 text-white outline-none transition-all placeholder:text-slate-600"
                 />
               </div>
             </div>
 
             {error && (
-              <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-rose-300 text-sm font-bold">
+              <motion.p role="alert" aria-live="assertive" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-rose-300 text-sm font-bold">
                 {error}
               </motion.p>
             )}
@@ -220,10 +222,8 @@ const LoginScreen = ({ onLogin }) => {
           </form>
 
           <div className="mt-5 flex flex-wrap gap-2">
-            <span className="rounded-full border border-sky-500/25 bg-sky-500/10 px-3 py-1.5 text-xs font-bold text-sky-200">Operador: admin</span>
-            <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-200">PIN: signbridge2026</span>
             <button onClick={() => setShowHelp(true)} type="button" className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold text-slate-300 inline-flex items-center gap-1">
-              <HelpCircle className="w-3.5 h-3.5" /> ¿Olvidaste tu PIN?
+              <HelpCircle className="w-3.5 h-3.5" /> ¿Necesitas ayuda con tu acceso?
             </button>
           </div>
 

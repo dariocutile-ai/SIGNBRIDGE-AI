@@ -1,4 +1,5 @@
 import asyncio
+import os
 import time
 from typing import Any
 
@@ -24,6 +25,7 @@ class AIRouter:
         self.memory_manager = memory_manager
         self.cache = cache or AICache()
         self.logger = logger
+        self.external_ai_enabled = os.getenv("SIGNBRIDGE_ALLOW_EXTERNAL_AI", "false").strip().lower() == "true"
         self.providers = {
             "gemini": GeminiService(),
             "groq": GroqService(),
@@ -41,6 +43,7 @@ class AIRouter:
                 for name, service in self.providers.items()
             },
             "fallback_order": self.default_order,
+            "external_ai_enabled": self.external_ai_enabled,
             "cache": self.cache.stats(),
         }
 
@@ -53,6 +56,7 @@ class AIRouter:
         session_id: str = "default",
         context: str = "",
         use_cache: bool = True,
+        allow_external: bool = False,
     ) -> dict[str, Any]:
         clean_text = " ".join(user_text.strip().split())
         if not clean_text:
@@ -69,6 +73,7 @@ class AIRouter:
                 "text": clean_text,
                 "context": context,
                 "memory": memory_summary,
+                "external_consent": bool(allow_external and self.external_ai_enabled),
             }
         )
         if use_cache:
@@ -76,7 +81,7 @@ class AIRouter:
             if cached:
                 return {**cached, "cached": True}
 
-        order = self._provider_order(provider)
+        order = self._provider_order(provider, allow_external)
         errors = []
         self.memory_manager.add_message(session_id, "user", clean_text)
         start = time.perf_counter()
@@ -108,9 +113,9 @@ class AIRouter:
                 self.cache.set(cache_key, response)
                 return response
             except Exception as exc:
-                errors.append({"provider": provider_name, "error": str(exc)})
+                errors.append({"provider": provider_name, "error": "proveedor_no_disponible"})
                 if self.logger:
-                    self.logger.warning("AI provider failed: %s - %s", provider_name, exc)
+                    self.logger.warning("AI provider failed: %s (%s)", provider_name, type(exc).__name__)
                 await asyncio.sleep(0)
 
         fallback = self._offline_response(clean_text, profile)
@@ -124,9 +129,9 @@ class AIRouter:
             "cached": False,
         }
 
-    def _provider_order(self, provider: str) -> list[str]:
+    def _provider_order(self, provider: str, allow_external: bool = False) -> list[str]:
         provider = (provider or "auto").lower()
-        if provider == "offline":
+        if provider == "offline" or not self.external_ai_enabled or not allow_external:
             return []
         if provider == "auto":
             return self.default_order

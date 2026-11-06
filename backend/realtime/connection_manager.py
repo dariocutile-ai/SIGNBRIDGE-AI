@@ -7,8 +7,8 @@ class ConnectionManager:
     def __init__(self):
         self.active_connections: dict[str, set[WebSocket]] = {}
 
-    async def connect(self, channel: str, websocket: WebSocket) -> None:
-        await websocket.accept()
+    async def connect(self, channel: str, websocket: WebSocket, subprotocol: str | None = None) -> None:
+        await websocket.accept(subprotocol=subprotocol)
         self.active_connections.setdefault(channel, set()).add(websocket)
 
     def disconnect(self, channel: str, websocket: WebSocket) -> None:

@@ -1,10 +1,12 @@
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from backend.security.auth import require_request_operator
 
 router = APIRouter(tags=["training"])
 
 
 @router.post("/train")
-def train_model(request: Request, algorithm: str = "random_forest"):
+def train_model(request: Request, algorithm: str = "random_forest", _: str = Depends(require_request_operator)):
     try:
         ok, message = request.app.state.model_manager.train_model(algorithm=algorithm)
         if not ok:
@@ -19,5 +21,6 @@ def train_model(request: Request, algorithm: str = "random_forest"):
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Error en entrenamiento: {exc}")
+        request.app.state.logger.exception("Versioned model training failed")
+        raise HTTPException(status_code=500, detail="No se pudo completar el entrenamiento.") from exc
 

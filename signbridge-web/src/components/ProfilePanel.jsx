@@ -33,8 +33,8 @@ const ProfilePanel = ({ operator, sessionStartedAt, stats, onClose, onLogout }) 
             <p className="mt-2 text-2xl font-black text-white">{stats?.total_predictions || 0}</p>
           </div>
           <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
-            <p className="text-xs font-bold uppercase text-slate-500">Precisión</p>
-            <p className="mt-2 text-2xl font-black text-white">{stats?.accuracy_avg || 0}%</p>
+            <p className="text-xs font-bold uppercase text-slate-500">Confianza media</p>
+            <p className="mt-2 text-2xl font-black text-white">{stats?.confidence_avg ?? 'N/D'}{stats?.confidence_avg != null ? '%' : ''}</p>
           </div>
           <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
             <p className="text-xs font-bold uppercase text-slate-500">Top seña</p>

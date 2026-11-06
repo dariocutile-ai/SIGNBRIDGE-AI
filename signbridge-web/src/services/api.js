@@ -6,8 +6,11 @@ const RAW_API_BASE =
 const API_BASE = RAW_API_BASE.replace(/\/+$/, '');
 const API_URL = `${API_BASE}/api`;
 const TRAIN_TIMEOUT_MS = Number(import.meta.env.VITE_TRAIN_TIMEOUT_MS || 10 * 60 * 1000);
+const SEQUENCE_TRAIN_TIMEOUT_MS = Number(import.meta.env.VITE_SEQUENCE_TRAIN_TIMEOUT_MS || 30 * 60 * 1000);
 
-const getToken = () => localStorage.getItem('signbridge_token') || '';
+let sessionToken = '';
+
+const getToken = () => sessionToken;
 
 const fetchWithTimeout = async (url, options = {}, timeoutMs = 8000) => {
   const controller = new AbortController();
@@ -27,7 +30,7 @@ const getAuthHeaders = (json = true) => {
   const token = getToken();
   return {
     ...(json ? { 'Content-Type': 'application/json' } : {}),
-    ...(token ? { Authorization: `Bearer ${token}`, 'X-SignBridge-Token': token } : {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 };
 
@@ -40,13 +43,27 @@ const parseJson = async (res, fallbackMessage) => {
 };
 
 const wsBase = () => API_BASE.replace(/^http/i, 'ws');
+const createAuthenticatedSocket = (path) => {
+  const token = getToken();
+  return token
+    ? new WebSocket(`${wsBase()}${path}`, ['signbridge.jwt', token])
+    : new WebSocket(`${wsBase()}${path}`);
+};
 
 export const apiService = {
+  setSessionToken: (token) => {
+    sessionToken = typeof token === 'string' ? token : '';
+  },
+
+  clearSession: () => {
+    sessionToken = '';
+  },
+
   checkStatus: async () => {
     try {
       const res = await fetchWithTimeout(`${API_URL}/health`, { cache: 'no-store' }, 2500);
       const data = await res.json().catch(() => ({}));
-      return res.ok && data.status === 'Online';
+      return res.ok && data.status === 'ok';
     } catch {
       return false;
     }
@@ -80,17 +97,11 @@ export const apiService = {
 
   predictSign: async (landmarks) => apiService.predict(landmarks),
 
-  createPredictSocket: () => new WebSocket(`${wsBase()}/api/ws/predict`),
+  createPredictSocket: () => createAuthenticatedSocket('/api/ws/predict'),
 
-  createAIChatSocket: () => {
-    const token = encodeURIComponent(getToken());
-    return new WebSocket(`${wsBase()}/api/ws/ai?token=${token}`);
-  },
+  createAIChatSocket: () => createAuthenticatedSocket('/api/ws/ai'),
 
-  createMetricsSocket: () => {
-    const token = encodeURIComponent(getToken());
-    return new WebSocket(`${wsBase()}/api/ws/metrics?token=${token}`);
-  },
+  createMetricsSocket: () => createAuthenticatedSocket('/api/ws/metrics'),
 
   capture: async (label, landmarks) => {
     const res = await fetchWithTimeout(`${API_URL}/capture`, {
@@ -102,6 +113,72 @@ export const apiService = {
   },
 
   captureSign: async (label, landmarks) => apiService.capture(label, landmarks),
+
+  captureSequence: async ({ label, participantCode, consentToStore, datasetSplit = 'development', frames }) => {
+    const res = await fetchWithTimeout(`${API_URL}/sign-sequences`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({
+        label,
+        participant_code: participantCode,
+        consent_to_store: consentToStore,
+        dataset_split: datasetSplit,
+        frames,
+      }),
+    }, 20000);
+    return parseJson(res, 'No se pudo guardar la grabación de la seña.');
+  },
+
+  captureSignSequence: async (sequence) => apiService.captureSequence(sequence),
+
+  getSignSequenceSummary: async () => {
+    const res = await fetchWithTimeout(`${API_URL}/sign-sequences/summary`, { headers: getAuthHeaders(false), cache: 'no-store' });
+    return parseJson(res, 'No se pudo leer el resumen de secuencias.');
+  },
+
+  getSignSequenceRecords: async () => {
+    const res = await fetchWithTimeout(`${API_URL}/sign-sequences`, { headers: getAuthHeaders(false), cache: 'no-store' });
+    const data = await parseJson(res, 'No se pudieron leer las grabaciones guardadas.');
+    return data.sequences || [];
+  },
+
+  deleteSignSequence: async (sequenceId) => {
+    const res = await fetchWithTimeout(`${API_URL}/sign-sequences/${encodeURIComponent(sequenceId)}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(false),
+    });
+    return parseJson(res, 'No se pudo borrar la grabación.');
+  },
+
+  getSignSequenceModelStatus: async () => {
+    const res = await fetchWithTimeout(`${API_URL}/sign-sequences/model`, { headers: getAuthHeaders(false), cache: 'no-store' });
+    return parseJson(res, 'No se pudo leer el estado del modelo de señas dinámicas.');
+  },
+
+  rollbackSignSequenceModel: async () => {
+    const res = await fetchWithTimeout(`${API_URL}/sign-sequences/model/rollback`, {
+      method: 'POST',
+      headers: getAuthHeaders(false),
+    });
+    return parseJson(res, 'No se pudo restaurar la versión anterior del modelo dinámico.');
+  },
+
+  trainSignSequenceModel: async () => {
+    const res = await fetchWithTimeout(`${API_URL}/sign-sequences/train`, {
+      method: 'POST',
+      headers: getAuthHeaders(false),
+    }, SEQUENCE_TRAIN_TIMEOUT_MS);
+    return parseJson(res, 'No se pudo entrenar el modelo de señas dinámicas.');
+  },
+
+  predictSignSequence: async (frames) => {
+    const res = await fetchWithTimeout(`${API_URL}/sign-sequences/predict`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ frames }),
+    }, 15000);
+    return parseJson(res, 'No se pudo reconocer la seña dinámica.');
+  },
 
   train: async (algorithm = 'random_forest') => {
     const res = await fetchWithTimeout(`${API_URL}/train?algorithm=${encodeURIComponent(algorithm)}`, {
@@ -169,6 +246,14 @@ export const apiService = {
   getAIStatus: async () => {
     const res = await fetchWithTimeout(`${API_URL}/ai/status`, { headers: getAuthHeaders(false) }, 4000);
     return parseJson(res, 'No se pudo leer el estado IA.');
+  },
+
+  clearAIHistory: async () => {
+    const res = await fetchWithTimeout(`${API_URL}/ai/history`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(false),
+    });
+    return parseJson(res, 'No se pudo borrar la memoria del chat.');
   },
 
   getSystemMetrics: async () => {
