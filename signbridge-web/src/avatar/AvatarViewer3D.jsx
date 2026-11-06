@@ -10,7 +10,7 @@ import { CLIP_LIBRARY } from './clips';
 
 const DEFAULT_MODEL_URL = `${import.meta.env.BASE_URL}models/avatar.vrm`;
 
-const VrmModel = ({ url, mirror, playRequest, onGloss, onLoaded, onError }) => {
+const VrmModel = ({ url, mirror, playRequest, speed = 1, onGloss, onLoaded, onError }) => {
   const [vrm, setVrm] = useState(null);
   const clock = useRef(0);
   const [clipPlayer] = useState(() => new ClipPlayer(CLIP_LIBRARY));
@@ -23,7 +23,13 @@ const VrmModel = ({ url, mirror, playRequest, onGloss, onLoaded, onError }) => {
   }, [clipPlayer, onGloss]);
 
   useEffect(() => {
-    if (playRequest?.glosses?.length) clipPlayer.play(playRequest.glosses);
+    clipPlayer.speed = speed;
+  }, [clipPlayer, speed]);
+
+  useEffect(() => {
+    if (!playRequest) return;
+    if (playRequest.stop) clipPlayer.stop();
+    else if (playRequest.glosses?.length) clipPlayer.play(playRequest.glosses);
   }, [clipPlayer, playRequest]);
   const callbacks = useRef({ onLoaded, onError });
   useEffect(() => { callbacks.current = { onLoaded, onError }; });
@@ -86,7 +92,7 @@ const VrmModel = ({ url, mirror, playRequest, onGloss, onLoaded, onError }) => {
   return vrm ? <primitive object={vrm.scene} /> : null;
 };
 
-const AvatarViewer3D = ({ modelUrl = DEFAULT_MODEL_URL, mirror = false, playRequest = null, onGloss, className = 'h-80' }) => {
+const AvatarViewer3D = ({ modelUrl = DEFAULT_MODEL_URL, mirror = false, playRequest = null, speed = 1, onGloss, className = 'h-80' }) => {
   const [error, setError] = useState('');
   const [ready, setReady] = useState(false);
 
@@ -100,6 +106,7 @@ const AvatarViewer3D = ({ modelUrl = DEFAULT_MODEL_URL, mirror = false, playRequ
             url={modelUrl}
             mirror={mirror}
             playRequest={playRequest}
+            speed={speed}
             onGloss={onGloss}
             onLoaded={() => { setReady(true); setError(''); }}
             onError={setError}

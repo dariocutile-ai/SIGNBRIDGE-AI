@@ -64,3 +64,10 @@ signbridge-web/src-tauri/target/
 *.pkg
 
 .operator-password.dpapi
+
+# Artefactos de build y datos temporales de pruebas
+build/
+dist/
+tmp-backend-test-data/
+tmp-backend-test-logs/
+signbridge-web/public/models/*.task.tmp

@@ -1,5 +1,7 @@
-import { Activity, Brain, Database, Eye, MonitorCog, Volume2, X } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { Activity, Brain, Database, Eye, Moon, MonitorCog, PlayCircle, SlidersHorizontal, Sun, Volume2 } from 'lucide-react';
+import Modal from '../ui/Modal';
+import { useClosableModal } from '../ui/useClosableModal';
+import { useThemeStore } from '../store/themeStore';
 
 const SETTINGS_SECTIONS = [
   {
@@ -139,54 +141,63 @@ const SettingsPanel = ({ settings, onChange, onClose, onAction }) => {
     );
   };
 
-  return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-xl">
-      <motion.section
-        initial={{ opacity: 0, y: 18, scale: 0.97 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        className="panel-surface flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="settings-title"
-      >
-        <header className="flex items-start justify-between gap-4 border-b border-white/10 px-5 py-4">
-          <div>
-            <h2 id="settings-title" className="text-2xl font-black text-white">Configuración</h2>
-            <p className="mt-1 text-sm text-slate-400">Ajustes operativos de reconocimiento, interfaz, audio y privacidad.</p>
-          </div>
-          <button aria-label="Cerrar configuración" onClick={onClose} className="icon-button control-button text-slate-300">
-            <X className="h-4 w-4" />
-          </button>
-        </header>
+  const { open, requestClose } = useClosableModal(onClose);
+  const colorScheme = useThemeStore((state) => state.scheme);
+  const setColorScheme = useThemeStore((state) => state.setScheme);
 
-        <div className="overflow-y-auto p-5">
-          <div className="grid gap-4 lg:grid-cols-2">
-            {SETTINGS_SECTIONS.map((section) => {
-              const Icon = section.icon;
-              return (
-                <section key={section.title} className="rounded-2xl border border-white/10 bg-slate-950/45 p-4">
-                  <h3 className="mb-4 flex items-center gap-2 text-sm font-black uppercase tracking-wide text-slate-300">
-                    <Icon className="h-4 w-4 text-sky-300" />
-                    {section.title}
-                  </h3>
-                  <div className="space-y-3">
-                    {section.settings.map((setting) => (
-                      <div key={setting.id} className="flex flex-col gap-2 rounded-xl border border-white/5 bg-white/[0.03] p-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div>
-                          <span className="text-sm font-bold text-slate-200">{setting.label}</span>
-                          {setting.description && <p className="mt-1 max-w-lg text-xs leading-relaxed text-slate-400">{setting.description}</p>}
-                        </div>
-                        {renderControl(setting)}
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              );
-            })}
-          </div>
+  return (
+    <Modal open={open} onClose={requestClose} title="Configuración" icon={SlidersHorizontal} description="Ajustes operativos de reconocimiento, interfaz, audio y privacidad." size="max-w-5xl">
+      <section className="mb-4 flex flex-col gap-3 rounded-2xl border border-white/10 bg-slate-950/45 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h3 className="flex items-center gap-2 text-sm font-black uppercase tracking-wide text-slate-300"><Sun className="h-4 w-4 text-sky-300" aria-hidden="true" /> Tema de color</h3>
+          <p className="mt-1 text-xs text-slate-400">«Sistema» sigue la preferencia de tu dispositivo. Se guarda solo en este navegador.</p>
         </div>
-      </motion.section>
+        <div className="inline-flex rounded-xl border border-white/10 bg-white/[0.03] p-1" role="radiogroup" aria-label="Tema de color">
+          {[['system', 'Sistema', MonitorCog], ['light', 'Claro', Sun], ['dark', 'Oscuro', Moon]].map(([value, label, Icon]) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={colorScheme === value}
+              onClick={() => setColorScheme(value)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-bold transition-colors ${colorScheme === value ? 'bg-sky-400 text-slate-950' : 'text-slate-300 hover:text-white'}`}
+            >
+              <Icon className="h-4 w-4" aria-hidden="true" /> {label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+    <div className="grid gap-4 lg:grid-cols-2">
+      {SETTINGS_SECTIONS.map((section) => {
+        const Icon = section.icon;
+        return (
+          <section key={section.title} className="rounded-2xl border border-white/10 bg-slate-950/45 p-4">
+            <h3 className="mb-4 flex items-center gap-2 text-sm font-black uppercase tracking-wide text-slate-300">
+              <Icon className="h-4 w-4 text-sky-300" />
+              {section.title}
+            </h3>
+            <div className="space-y-3">
+              {section.settings.map((setting) => (
+                <div key={setting.id} className="flex flex-col gap-2 rounded-xl border border-white/5 bg-white/[0.03] p-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <span className="text-sm font-bold text-slate-200">{setting.label}</span>
+                    {setting.description && <p className="mt-1 max-w-lg text-xs leading-relaxed text-slate-400">{setting.description}</p>}
+                  </div>
+                  {renderControl(setting)}
+                </div>
+              ))}
+            </div>
+          </section>
+        );
+      })}
     </div>
+      <div className="mt-4 flex justify-end">
+        <button type="button" onClick={() => { onAction?.('replay-tour'); requestClose(); }} className="btn-secondary !flex-row px-4">
+          <PlayCircle className="h-4 w-4" aria-hidden="true" /> Ver el tutorial de nuevo
+        </button>
+      </div>
+    </Modal>
   );
 };
 

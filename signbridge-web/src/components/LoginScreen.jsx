@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react';
+import BrandMark from './BrandMark';
 import {
+  AlertCircle,
   ArrowRight,
+  Eye,
+  EyeOff,
   Fingerprint,
-  Hand,
   HelpCircle,
   Loader2,
   Lock,
+  ScanEye,
   ShieldCheck,
   User,
   Wifi,
@@ -23,6 +27,7 @@ const LoginScreen = ({ onLogin }) => {
   const [backendChecked, setBackendChecked] = useState(false);
   const [error, setError] = useState('');
   const [showHelp, setShowHelp] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -127,35 +132,52 @@ const LoginScreen = ({ onLogin }) => {
         transition={{ duration: 0.45, ease: 'easeOut' }}
         className="relative z-10 w-full max-w-5xl panel-surface rounded-[2rem] overflow-hidden grid lg:grid-cols-[1.05fr_0.95fr]"
       >
-        <section className="hidden lg:flex flex-col justify-between min-h-[620px] p-10 border-r border-white/10">
-          <div>
+        <section className="login-hero hidden lg:flex flex-col justify-between min-h-[620px] p-10 border-r border-white/10">
+          <svg className="login-arch" viewBox="0 0 400 260" fill="none" stroke="currentColor" aria-hidden="true" focusable="false">
+            <path d="M-20 230C60 20 340 20 420 230" strokeWidth="2" />
+            <path d="M20 230C90 60 310 60 380 230" strokeWidth="1.2" opacity="0.6" />
+            <path d="M-20 236h440" strokeWidth="2" />
+            {[70, 120, 170, 230, 280, 330].map((x) => (
+              <path key={x} d={`M${x} ${236 - Math.round(150 * Math.sin((x / 400) * Math.PI))}V236`} strokeWidth="1" opacity="0.45" />
+            ))}
+          </svg>
+
+          <div className="relative">
             <div className="brand-mark h-12 w-12 rounded-2xl flex items-center justify-center text-slate-950 mb-8">
-              <Hand className="w-6 h-6" />
+              <BrandMark className="h-7 w-7" />
             </div>
             <p className="text-xs font-bold uppercase tracking-[0.28em] text-sky-300 mb-4">SignBridge AI</p>
             <h1 className="text-4xl font-black text-white tracking-tight leading-tight max-w-md">
-              Puesto de traducción LSBO para atención asistida.
+              Un puente entre quien firma y quien escucha.
             </h1>
-            <p className="text-slate-400 mt-5 max-w-md leading-relaxed">
-              Acceso seguro del operador al visor de inferencia, chat inteligente y herramientas de captura del modelo local.
+            <p className="text-slate-300 mt-5 max-w-md leading-relaxed">
+              Puesto de traducción asistida de Lengua de Señas Boliviana: visor de inferencia, chat con intérprete 3D y herramientas de captura del modelo local.
             </p>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
-            {['Privado', 'MediaPipe', 'JWT'].map((item) => (
-              <div key={item} className="rounded-2xl bg-slate-950/60 border border-white/10 p-4">
-                <p className="text-2xl font-black text-white">{item}</p>
-                <p className="text-xs text-slate-500 mt-1">{item === 'JWT' ? 'sesión segura' : item === 'Privado' ? 'procesamiento local' : 'tracking de manos'}</p>
-              </div>
+          <ul className="relative grid gap-3">
+            {[
+              [ScanEye, 'La cámara se procesa en tu navegador', 'El video no se envía al servidor; solo viajan puntos de las manos.'],
+              [ShieldCheck, 'Sesión firmada y en memoria', 'Autenticación JWT con límites de intentos y cierre al recargar.'],
+            ].map(([Icon, title, text]) => (
+              <li key={title} className="flex items-start gap-3 rounded-2xl border border-white/10 bg-slate-950/55 p-4">
+                <span className="mt-0.5 flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-sky-400/10 text-sky-300">
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <span>
+                  <span className="block text-sm font-extrabold text-white">{title}</span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-slate-400">{text}</span>
+                </span>
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
 
         <section className="p-6 sm:p-10 flex flex-col justify-center min-h-[620px]">
           <div className="mb-8">
             <div className="flex items-center justify-between mb-8">
               <div className="lg:hidden brand-mark h-11 w-11 rounded-2xl flex items-center justify-center text-slate-950">
-                <Hand className="w-5 h-5" />
+                <BrandMark className="h-6 w-6" />
               </div>
               <div className={`ml-auto flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold ${backendOnline ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300' : 'border-rose-500/25 bg-rose-500/10 text-rose-300'}`}>
                 {backendOnline ? <Wifi className="w-4 h-4" /> : <WifiOff className="w-4 h-4" />}
@@ -190,20 +212,30 @@ const LoginScreen = ({ onLogin }) => {
               <div className="relative">
                 <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 w-5 h-5" />
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   id="operator-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="PIN seguro"
                   autoComplete="current-password"
                   required
-                  className="w-full bg-slate-950/60 border border-slate-700/80 focus:border-sky-400 rounded-2xl pl-12 pr-4 py-4 text-white outline-none transition-all placeholder:text-slate-600"
+                  className="w-full bg-slate-950/60 border border-slate-700/80 focus:border-sky-400 rounded-2xl pl-12 pr-14 py-4 text-white outline-none transition-all placeholder:text-slate-600"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((value) => !value)}
+                  aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  aria-pressed={showPassword}
+                  className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-white/5 hover:text-white"
+                >
+                  {showPassword ? <EyeOff className="h-5 w-5" aria-hidden="true" /> : <Eye className="h-5 w-5" aria-hidden="true" />}
+                </button>
               </div>
             </div>
 
             {error && (
-              <motion.p role="alert" aria-live="assertive" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-rose-300 text-sm font-bold">
+              <motion.p role="alert" aria-live="assertive" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="flex items-start gap-2 rounded-xl border border-rose-400/25 bg-rose-500/10 px-3 py-2.5 text-sm font-bold text-rose-200">
+                <AlertCircle className="mt-0.5 h-4 w-4 flex-none" aria-hidden="true" />
                 {error}
               </motion.p>
             )}
@@ -211,7 +243,7 @@ const LoginScreen = ({ onLogin }) => {
             <button
               type="submit"
               disabled={isLoading || !backendOnline}
-              className="w-full bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-slate-950 font-black py-4 rounded-2xl shadow-[0_18px_38px_rgba(14,165,233,0.28)] transition-all flex items-center justify-center gap-2"
+              className="btn-primary w-full"
             >
               {isLoading ? (
                 <><Loader2 className="w-5 h-5 animate-spin" /> Verificando...</>

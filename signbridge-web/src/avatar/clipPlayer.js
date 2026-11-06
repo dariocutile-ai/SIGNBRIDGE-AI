@@ -73,6 +73,7 @@ export class ClipPlayer {
     this.onGloss = null;
     this.onIdle = null;
     this.freeze = null;
+    this.speed = 1; // multiplicador de reproducción (0.5 = mitad de velocidad)
   }
 
   play(glosses) {
@@ -89,7 +90,7 @@ export class ClipPlayer {
   }
 
   get busy() {
-    return Boolean(this.current) || this.queue.length > 0;
+    return Boolean(this.current) || this.gap > 0 || this.queue.length > 0;
   }
 
   _next() {
@@ -109,13 +110,13 @@ export class ClipPlayer {
   update(delta) {
     if (this.current) {
       // `freeze` (solo depuración): fija el reloj del clip en un instante para inspeccionar poses.
-      this.time = this.freeze ?? this.time + delta;
+      this.time = this.freeze ?? this.time + delta * this.speed;
       if (this.freeze == null && this.time >= this.current.duration) {
         this.current = null;
         this.gap = GAP_SECONDS;
       }
     } else if (this.gap > 0) {
-      this.gap -= delta;
+      this.gap -= delta * this.speed;
       if (this.gap <= 0) this._next();
     } else if (this.queue.length) {
       this._next();

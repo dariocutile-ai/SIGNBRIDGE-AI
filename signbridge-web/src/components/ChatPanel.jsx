@@ -350,7 +350,7 @@ const ChatPanel = ({ apiStatus, chatLog, setChatLog, isMuted, setIsMuted, focusM
     try {
       const doc = new jsPDF();
       doc.setFontSize(18);
-      doc.setTextColor(14, 165, 233);
+      doc.setTextColor(224, 78, 40);
       doc.text('SignBridge AI - Registro de sesión (no certificado)', 14, 22);
       doc.setFontSize(10);
       doc.setTextColor(100, 100, 100);
@@ -365,7 +365,7 @@ const ChatPanel = ({ apiStatus, chatLog, setChatLog, isMuted, setIsMuted, focusM
           log.originalText ? `(Texto original) ${log.originalText}` : log.msg,
         ]),
         theme: 'grid',
-        headStyles: { fillColor: [14, 165, 233], textColor: [255, 255, 255], fontStyle: 'bold' },
+        headStyles: { fillColor: [224, 78, 40], textColor: [255, 255, 255], fontStyle: 'bold' },
       });
       doc.save(`SignBridge_Reporte_${Date.now()}.pdf`);
       if (!isMuted) utils.playSound('receive', isMuted);
@@ -382,7 +382,7 @@ const ChatPanel = ({ apiStatus, chatLog, setChatLog, isMuted, setIsMuted, focusM
   };
 
   return (
-    <div className={`chat-panel-root panel-surface rounded-2xl p-3 sm:p-4 flex flex-col transition-all duration-300 h-full min-h-0 w-full overflow-hidden ${isDrawer ? 'chat-panel-root-drawer' : ''} ${focusMode ? 'chat-panel-root-focused' : ''}`}>
+    <div data-tour="chat" className={`chat-panel-root panel-surface rounded-2xl p-3 sm:p-4 flex flex-col transition-all duration-300 h-full min-h-0 w-full overflow-hidden ${isDrawer ? 'chat-panel-root-drawer' : ''} ${focusMode ? 'chat-panel-root-focused' : ''}`}>
       <div className="mb-4 flex flex-none items-center justify-between px-1">
         <h2 className="flex items-center gap-2 text-lg font-black tracking-tight text-white">
           <MessageSquare className="h-5 w-5 text-sky-400" /> {appLanguage === 'en' ? 'AI Chat' : 'Chat IA'}
@@ -441,7 +441,7 @@ const ChatPanel = ({ apiStatus, chatLog, setChatLog, isMuted, setIsMuted, focusM
         role="log"
         aria-label="Historial de comunicación"
         aria-live="polite"
-        className={`mb-3 flex flex-1 flex-col overflow-y-auto rounded-3xl border p-4 shadow-[0_8px_32px_0_rgba(0,0,0,0.3)] transition-all sm:p-5 ${kioskMode ? 'border-white/5 bg-black/40 backdrop-blur-2xl' : 'border-white/10 bg-slate-900/30 backdrop-blur-xl'}`}
+        className={`mb-3 flex flex-1 flex-col overflow-y-auto rounded-3xl border p-4 shadow-[0_8px_32px_0_rgb(var(--shadow-rgb)/0.18)] transition-all sm:p-5 ${kioskMode ? 'border-white/5 bg-black/40 backdrop-blur-2xl' : 'border-white/10 bg-slate-900/30 backdrop-blur-xl'}`}
         style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(255,255,255,0.1) transparent' }}
       >
         {filteredChat.length === 0 ? (

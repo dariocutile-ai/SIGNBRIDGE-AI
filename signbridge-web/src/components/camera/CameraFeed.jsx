@@ -25,7 +25,7 @@ const CameraFeed = ({
   fps,
   inferenceTime,
 }) => (
-  <div className={`camera-video-frame video-frame subtle-grid relative w-full bg-black rounded-2xl overflow-hidden border flex flex-1 min-h-[200px] items-center justify-center transition-all duration-500 ${kioskMode ? 'border-sky-500/30' : 'border-slate-700/70'}`}>
+  <div className={`keep-dark camera-video-frame video-frame subtle-grid relative w-full bg-black rounded-2xl overflow-hidden border flex flex-1 min-h-[200px] items-center justify-center transition-all duration-500 ${kioskMode ? 'border-sky-500/30' : 'border-slate-700/70'}`}>
     <video ref={videoRef} aria-label="Feed de cámara en tiempo real para detección de señas" className={`absolute inset-0 w-full h-full object-cover transform scale-x-[-1] transition-opacity duration-500 ${isCameraActive ? 'opacity-100' : 'opacity-0'}`} playsInline autoPlay muted />
     <canvas ref={canvasRef} className={`absolute inset-0 w-full h-full object-cover transform scale-x-[-1] z-10 pointer-events-none transition-opacity duration-500 ${isCameraActive ? 'opacity-100' : 'opacity-0'}`} width="640" height="480" />
 

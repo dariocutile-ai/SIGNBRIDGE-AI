@@ -1,6 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { forwardRef, useEffect, useRef } from 'react';
+import BrandMark from './BrandMark';
+import Tip from '../ui/Tip';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronRight, Hand, Menu, ShieldCheck, Wifi, WifiOff, X } from 'lucide-react';
+import { ChevronRight, Menu, ShieldCheck, Wifi, WifiOff, X } from 'lucide-react';
 
 const variantClasses = {
   neutral: 'border-slate-700/70 bg-slate-900/72 text-slate-200 hover:border-sky-400/50 hover:bg-slate-800/90',
@@ -30,17 +32,18 @@ const StatusChip = ({ apiStatus }) => (
   </div>
 );
 
-const DesktopActionButton = ({ item }) => {
+const DesktopActionButton = forwardRef(({ item, ...triggerProps }, ref) => {
   const Icon = item.icon;
   const badge = item.badge;
 
   return (
     <button
+      {...triggerProps}
+      ref={ref}
       type="button"
       onClick={item.onSelect}
       data-header-action={item.id}
       data-active={item.active ? 'true' : 'false'}
-      title={item.description || item.title || item.label}
       aria-label={item.label}
       className={`header-action-button relative inline-flex h-11 max-w-[148px] shrink-0 touch-manipulation items-center justify-center gap-2 overflow-hidden rounded-xl border px-2.5 text-[13px] font-bold transition-all duration-200 2xl:max-w-[178px] 2xl:px-3 2xl:text-sm ${getVariantClass(item.variant, item.active)}`}
     >
@@ -55,7 +58,8 @@ const DesktopActionButton = ({ item }) => {
       ) : null}
     </button>
   );
-};
+});
+DesktopActionButton.displayName = 'DesktopActionButton';
 
 const DrawerItem = ({ item, onClose }) => {
   const Icon = item.icon;
@@ -128,7 +132,7 @@ const ResponsiveHeader = ({
         <div className="flex min-h-[52px] w-full min-w-0 items-center gap-3">
           <div className="flex min-w-0 shrink-0 items-center gap-3">
             <div className="brand-mark flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-slate-950 sm:h-11 sm:w-11">
-              <Hand className="h-5 w-5" />
+              <BrandMark className="h-6 w-6" />
             </div>
             <div className="min-w-0">
               <h1 className="truncate text-lg font-extrabold tracking-tight text-white sm:text-2xl">SignBridge AI</h1>
@@ -149,7 +153,9 @@ const ResponsiveHeader = ({
 
             <nav className="topbar-actions hidden min-w-0 items-center justify-end gap-1 xl:flex" aria-label="Acciones principales">
               {desktopActions.map((item) => (
-                <DesktopActionButton key={item.id} item={item} />
+                <Tip key={item.id} label={item.description || item.label} side="bottom">
+                  <DesktopActionButton item={item} />
+                </Tip>
               ))}
             </nav>
 
@@ -197,7 +203,7 @@ const ResponsiveHeader = ({
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-3">
                     <div className="brand-mark flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-slate-950">
-                      <Hand className="h-5 w-5" />
+                      <BrandMark className="h-6 w-6" />
                     </div>
                     <div className="min-w-0">
                       <p className="truncate text-base font-black text-white">SignBridge AI</p>

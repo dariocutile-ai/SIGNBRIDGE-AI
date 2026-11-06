@@ -40,7 +40,7 @@ class AppErrorBoundary extends Component {
           <button
             type="button"
             onClick={() => window.location.reload()}
-            style={{ marginTop: '10px', padding: '10px 16px', border: 0, borderRadius: '10px', background: '#0ea5e9', color: '#082f49', fontWeight: 700, cursor: 'pointer' }}
+            style={{ marginTop: '10px', padding: '10px 16px', border: 0, borderRadius: '10px', background: '#f96a43', color: '#1a0a05', fontWeight: 700, cursor: 'pointer' }}
           >
             Recargar aplicación
           </button>

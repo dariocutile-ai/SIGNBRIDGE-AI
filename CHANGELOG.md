@@ -9,3 +9,14 @@
 - Validación y persistencia segura de ajustes, límites de entrada, cabeceras, CORS y privacidad de logs.
 - Sesión frontend en memoria, login sin credenciales demostrativas, carga diferida de cámara y mensajes de error/reintento de MediaPipe.
 - Documentación operativa, archivo de ejemplo de entorno, Docker endurecido y workflow CI sin despliegue.
+
+## Transformación integral (en curso)
+
+- Avatar 3D VRM (three.js + three-vrm) con reproductor de clips, imitación en vivo con MediaPipe/Kalidokit y respuestas de la IA firmadas (saludos en borrador, sin validar como LSBO).
+- Pruebas de frontend con Vitest (glosas, clips, reproductor, assets de señas) integradas en CI.
+- Higiene del repositorio: la base SQLite local y los datos temporales de pruebas dejan de versionarse.
+- Corrección: la etiqueta de la seña actual del avatar ahora se limpia al terminar la cola.
+- Rediseño de interfaz "Altiplano": paleta índigo/coral, tipografía Manrope incluida en el paquete, logotipo propio, sistema de botones, panel Intérprete 3D responsive (cajón con pestañas en tablet/móvil), login con contraseña visible/oculta, estadísticas con gráficos responsivos y estados vacíos. Detalles en docs/DISENO.md.
+- Desarrollo: el service worker PWA ya no se activa en `npm run dev` (servía código desactualizado).
+- Tema claro/oscuro conmutable, sistema de primitivas `src/ui` (modal Radix, tooltip, skeleton, indicador circular, sparkline, contador animado, tarjeta spotlight) y nuevo dashboard con widgets personalizables, avisos derivados de métricas reales, actividad reciente y tabla ordenable (TanStack Table). Notificaciones globales de conectividad. Fondo animado optimizado.
+- Diálogos accesibles unificados con Radix (Ajustes, Glosario, Perfil, Estadísticas), selector de tema en Ajustes, tutorial guiado que resalta elementos reales (reemplaza al asistente anterior) y carga diferida de los gráficos.

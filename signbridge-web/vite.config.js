@@ -10,6 +10,25 @@ export default defineConfig(({ mode }) => {
   resolve: {
     dedupe: ['react', 'react-dom'],
   },
+  // Pre-empaquetar las dependencias de módulos cargados de forma diferida evita que Vite
+  // re-optimice en caliente y duplique React ("Invalid hook call") al abrir el avatar o el panel.
+  optimizeDeps: {
+    include: [
+      'three',
+      'three/examples/jsm/loaders/GLTFLoader.js',
+      '@react-three/fiber',
+      '@react-three/drei',
+      '@pixiv/three-vrm',
+      'kalidokit',
+      'recharts',
+      '@radix-ui/react-dialog',
+      '@radix-ui/react-tooltip',
+      '@tanstack/react-table',
+      // Se importa solo desde el Web Worker (el escáner de Vite no lo ve): sin esto se descubre al
+      // encender la cámara, Vite re-optimiza y recarga a mitad de sesión mezclando copias de React.
+      '@mediapipe/tasks-vision',
+    ],
+  },
   plugins: [
     react(),
     VitePWA({
@@ -22,8 +41,10 @@ export default defineConfig(({ mode }) => {
         'icon-512.png',
         'apple-touch-icon.png',
       ],
+      // El service worker en desarrollo servía módulos viejos tras cada cambio (UI desactualizada).
+      // En producción (npm run build) el PWA sigue activo.
       devOptions: {
-        enabled: true,
+        enabled: false,
       },
       manifest: {
         name: 'SignBridge AI',

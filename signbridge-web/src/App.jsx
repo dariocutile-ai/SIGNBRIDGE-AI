@@ -1,7 +1,7 @@
-﻿import { lazy, Suspense, useState, useEffect, useCallback } from 'react';
+﻿import { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react';
 import LoginScreen from './components/LoginScreen'; 
 import LandingPage from './components/LandingPage';
-import OnboardingWizard from './components/OnboardingWizard';
+import GuidedTour, { TOUR_STORAGE_KEY } from './components/GuidedTour';
 import InstallPrompt from './components/InstallPrompt';
 import ResponsiveHeader from './components/ResponsiveHeader';
 import { apiService } from './services/api';
@@ -15,10 +15,13 @@ import { useApiStatus } from './hooks/useApiStatus';
 import { useEmergencyDetection } from './hooks/useEmergencyDetection';
 import { useIdleMode } from './hooks/useIdleMode';
 import { useMediaPipeScripts } from './hooks/useMediaPipeScripts';
+import { useMediaQuery } from './hooks/useMediaQuery';
+import { useThemeStore } from './store/themeStore';
+import { Toaster, toast } from 'sonner';
 import AppShell from './components/layout/AppShell';
 import MainWorkspace from './components/layout/MainWorkspace';
 import WorkflowSidebar from './components/layout/WorkflowSidebar';
-import { LayoutDashboard, ShieldCheck, MonitorSmartphone, XCircle, Building2, BookOpen, Eye, Globe, Moon, Hand, Wifi, WifiOff, Camera, MessageSquare, Database, GraduationCap, ClipboardCheck, Settings, Bell, UserCircle, PlayCircle, Activity } from 'lucide-react';
+import { LayoutDashboard, ShieldCheck, MonitorSmartphone, XCircle, Building2, BookOpen, Eye, Globe, Moon, Hand, Wifi, WifiOff, Camera, MessageSquare, Database, GraduationCap, ClipboardCheck, Settings, Bell, UserCircle, PlayCircle, Activity, Sun } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const DashboardPanel = lazy(() => import('./components/DashboardPanel'));
@@ -26,6 +29,7 @@ const DictionaryPanel = lazy(() => import('./components/DictionaryPanel'));
 const ProfilePanel = lazy(() => import('./components/ProfilePanel'));
 const SettingsPanel = lazy(() => import('./components/SettingsPanel'));
 const ChatPanel = lazy(() => import('./components/ChatPanel'));
+const AvatarPanel = lazy(() => import('./avatar/AvatarPanel'));
 
 // ==========================================
 // APLICACIÓN PRINCIPAL
@@ -43,9 +47,13 @@ const App = () => {
   const [showDictionary, setShowDictionary] = useState(false); 
   const [showSettings, setShowSettings] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
-  const [showOnboarding, setShowOnboarding] = useState(() => localStorage.getItem('signbridge_onboarding_done') !== 'true');
+  const [showOnboarding, setShowOnboarding] = useState(() => localStorage.getItem(TOUR_STORAGE_KEY) !== 'true');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [chatDrawerOpen, setChatDrawerOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState('chat');
+  const isDesktopLayout = useMediaQuery('(min-width: 1280px)');
+  const colorTheme = useThemeStore((state) => state.resolved);
+  const toggleColorTheme = useThemeStore((state) => state.toggle);
   const [newPredictionsCount, setNewPredictionsCount] = useState(0);
   const [sessionStats, setSessionStats] = useState(null);
   const [kioskMode, setKioskMode] = useState(false);
@@ -55,6 +63,20 @@ const App = () => {
   const [activeWorkflow, setActiveWorkflow] = useState('translate');
   const [showTechnicalMode, setShowTechnicalMode] = useState(false);
   const { apiStatus, modelStatus } = useApiStatus(isAuthenticated);
+  const previousApiStatus = useRef(null);
+  const connectionLost = useRef(false);
+  useEffect(() => {
+    if (!isAuthenticated) { previousApiStatus.current = null; connectionLost.current = false; return; }
+    // Avisa solo de cambios reales: una caída tras haber estado conectado y su recuperación posterior.
+    if (previousApiStatus.current === true && apiStatus === false) {
+      connectionLost.current = true;
+      toast.error('Se perdió la conexión con el servidor', { id: 'api-status', description: 'Reintentando automáticamente…' });
+    } else if (connectionLost.current && apiStatus === true) {
+      connectionLost.current = false;
+      toast.success('Conexión restablecida', { id: 'api-status' });
+    }
+    previousApiStatus.current = apiStatus;
+  }, [apiStatus, isAuthenticated]);
   const cameraTelemetry = useAppStore((state) => state.cameraTelemetry);
   const setCameraTelemetry = useAppStore((state) => state.setCameraTelemetry);
   const { settings: appSettings, updateSettings } = useBackendSettings(isAuthenticated);
@@ -140,6 +162,7 @@ const App = () => {
 
   const getThemeBackground = () => {
     if (highContrast) return 'bg-black text-yellow-400'; 
+    if (colorTheme === 'light') return 'bg-slate-950 text-slate-200';
     if (industryContext === 'banco') return 'bg-gradient-to-br from-[#0f172a] via-blue-950 to-indigo-950 text-slate-200';
     if (industryContext === 'hospital') return 'bg-gradient-to-br from-[#0f172a] via-teal-950 to-emerald-950 text-slate-200';
     if (industryContext === 'seguridad') return 'bg-gradient-to-br from-[#0f172a] via-slate-900 to-purple-950 text-slate-200'; 
@@ -170,6 +193,11 @@ const App = () => {
   };
 
   const handleSettingsAction = async (action) => {
+    if (action === 'replay-tour') {
+      setShowSettings(false);
+      window.setTimeout(() => setShowOnboarding(true), 250);
+      return;
+    }
     if (action === 'export_session') {
       const text = chatLog.map((entry) => `[${entry.time}] ${entry.role}: ${entry.msg}`).join('\n');
       navigator.clipboard?.writeText(text);
@@ -223,6 +251,7 @@ const App = () => {
   const desktopActions = [
     {
       id: 'language',
+      hideLabelOnXl: true,
       label: appLanguage === 'es' ? 'Español' : 'English',
       description: appLanguage === 'es' ? 'Cambiar idioma a English' : 'Switch language to Español',
       icon: Globe,
@@ -230,7 +259,18 @@ const App = () => {
       onSelect: () => setAppLanguage((language) => (language === 'es' ? 'en' : 'es')),
     },
     {
+      id: 'theme',
+      label: colorTheme === 'light' ? (appLanguage === 'es' ? 'Tema oscuro' : 'Dark theme') : (appLanguage === 'es' ? 'Tema claro' : 'Light theme'),
+      shortLabel: colorTheme === 'light' ? (appLanguage === 'es' ? 'Oscuro' : 'Dark') : (appLanguage === 'es' ? 'Claro' : 'Light'),
+      description: appLanguage === 'es' ? 'Alternar entre tema claro y oscuro' : 'Switch between light and dark theme',
+      icon: colorTheme === 'light' ? Moon : Sun,
+      variant: 'neutral',
+      hideLabelOnXl: true,
+      onSelect: toggleColorTheme,
+    },
+    {
       id: 'contrast',
+      hideLabelOnXl: true,
       label: appLanguage === 'es' ? 'Alto Contraste' : 'High Contrast',
       shortLabel: appLanguage === 'es' ? 'Contraste' : 'Contrast',
       description: highContrast ? 'Volver al tema normal' : 'Aumentar legibilidad visual',
@@ -266,6 +306,7 @@ const App = () => {
     },
     {
       id: 'kiosk',
+      hideLabelOnXl: true,
       label: appLanguage === 'es' ? 'Kiosco' : 'Kiosk',
       description: 'Modo pantalla completa',
       icon: MonitorSmartphone,
@@ -331,6 +372,7 @@ const App = () => {
 
   return (
     <AppShell
+      theme={colorTheme}
       getThemeBackground={getThemeBackground}
       kioskMode={kioskMode}
       textContrastClass={textContrastClass}
@@ -512,6 +554,23 @@ const App = () => {
               exit={{ x: '100%' }}
               transition={{ type: 'spring', damping: 28, stiffness: 260 }}
             >
+              <div className="drawer-tabs" role="tablist" aria-label={appLanguage === 'en' ? 'Assistant panels' : 'Paneles del asistente'}>
+                {[['chat', appLanguage === 'en' ? 'Chat' : 'Chat IA'], ['avatar', appLanguage === 'en' ? 'Interpreter' : 'Intérprete']].map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    id={`drawer-tab-${id}`}
+                    aria-selected={drawerTab === id}
+                    aria-controls={`drawer-panel-${id}`}
+                    onClick={() => setDrawerTab(id)}
+                    className={`drawer-tab ${drawerTab === id ? 'drawer-tab-active' : ''}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div id="drawer-panel-chat" role="tabpanel" aria-labelledby="drawer-tab-chat" className={drawerTab === 'chat' ? 'min-h-0 flex-1' : 'hidden'}>
               <Suspense fallback={<div className="flex h-full items-center justify-center text-sm font-semibold text-slate-300" role="status">Cargando chat…</div>}>
               <ChatPanel
                 apiStatus={apiStatus}
@@ -530,6 +589,14 @@ const App = () => {
                 onClose={() => setChatDrawerOpen(false)}
               />
               </Suspense>
+              </div>
+              {!isDesktopLayout && (
+                <div id="drawer-panel-avatar" role="tabpanel" aria-labelledby="drawer-tab-avatar" className={drawerTab === 'avatar' ? 'min-h-0 flex-1 overflow-y-auto' : 'hidden'}>
+                  <Suspense fallback={null}>
+                    <AvatarPanel appLanguage={appLanguage} compact />
+                  </Suspense>
+                </div>
+              )}
             </motion.aside>
           </motion.div>
         )}
@@ -556,7 +623,8 @@ const App = () => {
           />
         )}
       </Suspense>
-      {showOnboarding && <OnboardingWizard onDone={() => setShowOnboarding(false)} />}
+      {showOnboarding && <GuidedTour onDone={() => setShowOnboarding(false)} />}
+      <Toaster richColors closeButton position="top-center" theme={colorTheme} offset="80px" style={{ zIndex: 99999 }} />
     </AppShell>
   );
 };

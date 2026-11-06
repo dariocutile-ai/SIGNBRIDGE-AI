@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Camera, Lock, Unlock, Play, Square, Terminal, Hand, CheckCircle2, Lightbulb, Ruler } from 'lucide-react';
-import { Toaster, toast } from 'sonner'; 
+import { toast } from 'sonner';
 import { useAutoAnimate } from '@formkit/auto-animate/react';
 import confetti from 'canvas-confetti';
 
@@ -1060,15 +1060,6 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, scriptsError, o
   return (
     <div className={`camera-panel-root camera-workflow-${activeWorkflow} ${activeWorkflow === 'capture' && captureAssistantCollapsed ? 'camera-capture-assistant-collapsed' : ''} panel-surface flex flex-col p-3 sm:p-4 transition-all duration-500 h-full min-h-0 w-full relative rounded-2xl overflow-hidden ${kioskMode ? 'camera-panel-kiosk' : ''}`}>
       
-      {/* NOTIFICACIONES TOASTER */}
-      <Toaster 
-         richColors 
-         position="top-center" 
-         theme="dark" 
-         offset="80px" 
-         style={{ zIndex: 99999 }} 
-      />
-
       {/* MODALES */}
       <CameraModals
         modal={modal}
@@ -1106,7 +1097,7 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, scriptsError, o
               {isLocked ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
             </button>
           )}
-          <button type="button" aria-label={isCameraActive ? 'Apagar cámara' : 'Encender cámara'} disabled={!scriptsLoaded} aria-describedby={scriptsError ? 'mediapipe-status' : undefined} onClick={toggleCamera} className={`flex items-center gap-2 px-3 py-2 rounded-xl border font-bold transition-all text-sm disabled:cursor-not-allowed disabled:opacity-50 ${isCameraActive ? 'bg-rose-500/15 border-rose-500/40 text-rose-300' : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'}`}>
+          <button type="button" data-tour="camera-power" aria-label={isCameraActive ? 'Apagar cámara' : 'Encender cámara'} disabled={!scriptsLoaded} aria-describedby={scriptsError ? 'mediapipe-status' : undefined} onClick={toggleCamera} className={`flex items-center gap-2 px-3 py-2 rounded-xl border font-bold transition-all text-sm disabled:cursor-not-allowed disabled:opacity-50 ${isCameraActive ? 'bg-rose-500/15 border-rose-500/40 text-rose-300' : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'}`}>
             {isCameraActive ? <Square className="w-4 h-4" /> : <Play className="w-4 h-4" />}
             <span className="hidden sm:inline">{isCameraActive ? "Apagar" : "Encender"}</span>
           </button>

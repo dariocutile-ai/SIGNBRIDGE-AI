@@ -1,4 +1,5 @@
 import { ArrowRight, BarChart3, Building2, CheckCircle2, GraduationCap, Hand, Lock, ShieldCheck } from 'lucide-react';
+import BrandMark from './BrandMark';
 
 const features = [
   { icon: Hand, title: 'Reconocimiento estático', text: 'Inferencia sobre señas estáticas que estén presentes en el modelo local.' },
@@ -18,7 +19,7 @@ const LandingPage = ({ onStart }) => (
         <nav className="flex items-center justify-between" aria-label="Navegación principal">
           <div className="flex items-center gap-3">
             <div className="brand-mark flex h-11 w-11 items-center justify-center rounded-2xl text-slate-950" aria-hidden="true">
-              <Hand className="h-5 w-5" />
+              <BrandMark className="h-6 w-6" />
             </div>
             <span className="text-lg font-black tracking-tight">SignBridge AI</span>
           </div>

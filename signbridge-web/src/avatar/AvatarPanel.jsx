@@ -1,69 +1,135 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Info, RotateCcw, Square } from 'lucide-react';
 import AvatarViewer3D from './AvatarViewer3D';
 import { useAvatarStore } from './avatarStore';
 import { AVAILABLE_GLOSSES, CLIP_LIBRARY, textToGlosses } from './clips';
 
-const AvatarPanel = ({ appLanguage = 'es' }) => {
+const SPEEDS = [0.5, 0.75, 1, 1.25];
+
+const AvatarPanel = ({ appLanguage = 'es', compact = false }) => {
   const [mirror, setMirror] = useState(false);
   const [playRequest, setPlayRequest] = useState(null);
+  const [lastGlosses, setLastGlosses] = useState([]);
   const [currentGloss, setCurrentGloss] = useState(null);
+  const [speed, setSpeed] = useState(1);
+  const [showNote, setShowNote] = useState(false);
   const utterance = useAvatarStore((state) => state.utterance);
   const en = appLanguage === 'en';
 
+  const stop = useCallback(() => {
+    setPlayRequest({ id: `${Date.now()}-${Math.random()}`, glosses: [], stop: true });
+  }, []);
+
+  const play = useCallback((glosses) => {
+    if (!glosses.length) return;
+    setLastGlosses(glosses);
+    setPlayRequest({ id: `${Date.now()}-${Math.random()}`, glosses });
+  }, []);
+
   useEffect(() => {
     if (!utterance) return;
-    const glosses = textToGlosses(utterance.text);
     // Las respuestas de la IA se firman solo si contienen señas que el avatar conoce.
-    if (glosses.length) setPlayRequest({ id: utterance.id, glosses });
-  }, [utterance]);
+    play(textToGlosses(utterance.text));
+  }, [utterance, play]);
 
   const labels = useMemo(
     () => Object.fromEntries(AVAILABLE_GLOSSES.map((gloss) => [gloss, CLIP_LIBRARY[gloss].label || gloss])),
     [],
   );
 
+  const status = mirror
+    ? (en ? 'Mirroring you' : 'Imitándote')
+    : currentGloss
+      ? (en ? 'Signing' : 'Firmando')
+      : (en ? 'Ready' : 'Listo');
+
   return (
-    <section className="mb-3 w-full shrink-0" aria-label={en ? '3D sign avatar' : 'Avatar 3D de señas'}>
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-          {en ? '3D avatar' : 'Avatar 3D'}
-          <span className="ml-2 rounded border border-amber-400/30 bg-amber-400/10 px-1.5 py-0.5 text-[9px] text-amber-300">
-            {en ? 'DRAFT SIGNS' : 'SEÑAS BORRADOR'}
-          </span>
-        </h2>
-        <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-300">
-          <input
-            type="checkbox"
-            checked={mirror}
-            onChange={(event) => setMirror(event.target.checked)}
-            className="accent-purple-400"
+    <section data-tour="interpreter" className="interpreter-card mb-3 w-full shrink-0" aria-label={en ? 'LSBO interpreter avatar' : 'Intérprete avatar LSBO'}>
+      <header className="flex items-center justify-between gap-2 px-3 pt-2.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <span
+            className={`status-dot ${mirror || currentGloss ? 'bg-[var(--lake)] animate-pulse' : 'bg-slate-500'}`}
+            aria-hidden="true"
           />
-          {en ? 'Mirror my movements (camera on)' : 'Imitar mis movimientos (con cámara)'}
-        </label>
-      </div>
-      <AvatarViewer3D className="h-52" mirror={mirror} playRequest={playRequest} onGloss={setCurrentGloss} />
-      <div className="mt-2 flex min-h-7 flex-wrap items-center gap-1.5" aria-live="polite">
-        {currentGloss && (
-          <span className="rounded-lg bg-sky-500 px-2 py-1 text-xs font-black text-slate-950">
-            {labels[currentGloss] || currentGloss}
-          </span>
-        )}
-        {AVAILABLE_GLOSSES.map((gloss) => (
+          <h2 className="truncate text-sm font-extrabold tracking-tight text-white">
+            {en ? 'Interpreter' : 'Intérprete'}
+            <span className="ml-1.5 text-xs font-semibold text-slate-400">{status}{currentGloss && !mirror ? ` · ${labels[currentGloss] || currentGloss}` : ''}</span>
+          </h2>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
-            key={gloss}
             type="button"
-            onClick={() => setPlayRequest({ id: `${Date.now()}`, glosses: [gloss] })}
-            className="rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:bg-white/10"
+            onClick={() => setShowNote((value) => !value)}
+            aria-expanded={showNote}
+            aria-label={en ? 'About these signs' : 'Sobre estas señas'}
+            className="interpreter-badge"
           >
-            {labels[gloss]}
+            <Info className="h-3 w-3" aria-hidden="true" />
+            {en ? 'Draft' : 'Borrador'}
           </button>
-        ))}
+        </div>
+      </header>
+
+      {showNote && (
+        <p className="mx-3 mt-2 rounded-lg border border-amber-300/20 bg-amber-300/10 p-2 text-[11px] leading-snug text-amber-100">
+          {en
+            ? 'Hand-animated drafts, not validated LSBO. Replace them with recordings reviewed by a signer.'
+            : 'Animaciones hechas a mano, no validadas como LSBO. Deben reemplazarse por grabaciones revisadas por un firmante.'}
+        </p>
+      )}
+
+      <div className="px-3 pt-2">
+        <AvatarViewer3D
+          className={compact ? 'h-64' : 'h-[clamp(7.5rem,21vh,16rem)]'}
+          mirror={mirror}
+          playRequest={playRequest}
+          speed={speed}
+          onGloss={setCurrentGloss}
+        />
       </div>
-      <p className="mt-1 text-[10px] text-slate-500">
-        {en
-          ? 'Hand-animated drafts, not validated LSBO. Replace with recordings reviewed by a signer.'
-          : 'Animaciones hechas a mano, no validadas como LSBO. Deben reemplazarse por grabaciones revisadas por un firmante.'}
-      </p>
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 pt-2">
+        <label className="switch-row">
+          <input type="checkbox" checked={mirror} onChange={(event) => setMirror(event.target.checked)} />
+          <span className="switch-track" aria-hidden="true" />
+          <span>{en ? 'Mirror me (camera on)' : 'Imitarme (cámara activa)'}</span>
+        </label>
+
+        <button
+          type="button"
+          onClick={() => setSpeed((value) => SPEEDS[(SPEEDS.indexOf(value) + 1) % SPEEDS.length])}
+          aria-label={`${en ? 'Signing speed' : 'Velocidad de señado'}: ${speed}×`}
+          title={en ? 'Change signing speed' : 'Cambiar velocidad de señado'}
+          className="speed-chip speed-chip-active ml-auto"
+        >
+          {speed}×
+        </button>
+      </div>
+
+      <div className="flex items-center gap-1.5 px-3 pb-3 pt-2">
+        <div className="gloss-row flex min-w-0 flex-1 gap-1.5 overflow-x-auto">
+          {AVAILABLE_GLOSSES.map((gloss) => (
+            <button
+              key={gloss}
+              type="button"
+              onClick={() => play([gloss])}
+              className={`gloss-chip ${currentGloss === gloss ? 'gloss-chip-active' : ''}`}
+            >
+              {labels[gloss]}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => (currentGloss ? stop() : play(lastGlosses))}
+          disabled={!currentGloss && lastGlosses.length === 0}
+          aria-label={currentGloss ? (en ? 'Stop' : 'Detener') : (en ? 'Repeat last' : 'Repetir última')}
+          title={currentGloss ? (en ? 'Stop' : 'Detener') : (en ? 'Repeat last' : 'Repetir última')}
+          className="icon-chip"
+        >
+          {currentGloss ? <Square className="h-3.5 w-3.5" aria-hidden="true" /> : <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
+        </button>
+      </div>
     </section>
   );
 };
