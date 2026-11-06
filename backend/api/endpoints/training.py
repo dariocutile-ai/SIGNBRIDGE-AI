@@ -22,13 +22,16 @@ from backend.core.runtime import (
     require_operator_token,
 )
 
+from backend.core.runtime import audit, require_role
+
 router = APIRouter()
 
 
 @router.post("/train")
 @router.post("/api/train")
 @limiter.limit("2/hour")
-def train_model(request: Request, algorithm: str = "random_forest", _: str = Depends(require_operator_token)):
+def train_model(request: Request, algorithm: str = "random_forest", operator: str = Depends(require_role("admin"))):
+    audit(request, operator, "train_model", "requested", algorithm=algorithm)
     try:
         logger.info("Training requested. algorithm=%s", algorithm)
         ok, message = model_manager.train_model(algorithm=algorithm)
@@ -49,7 +52,8 @@ def train_model(request: Request, algorithm: str = "random_forest", _: str = Dep
 @router.delete("/reset")
 @router.delete("/api/reset")
 @limiter.limit("3/hour")
-def reset_data(request: Request, _: str = Depends(require_operator_token)):
+def reset_data(request: Request, operator: str = Depends(require_role("admin"))):
+    audit(request, operator, "reset_data", "requested")
     try:
         reset_files = (DATA_FILE, MODEL_FILE, TENSORFLOW_MODEL_FILE, SCALER_FILE, MODEL_INFO_FILE)
         existing = [path for path in reset_files if path.exists()]

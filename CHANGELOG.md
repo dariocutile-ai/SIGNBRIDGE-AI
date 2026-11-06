@@ -20,3 +20,4 @@
 - Desarrollo: el service worker PWA ya no se activa en `npm run dev` (servía código desactualizado).
 - Tema claro/oscuro conmutable, sistema de primitivas `src/ui` (modal Radix, tooltip, skeleton, indicador circular, sparkline, contador animado, tarjeta spotlight) y nuevo dashboard con widgets personalizables, avisos derivados de métricas reales, actividad reciente y tabla ordenable (TanStack Table). Notificaciones globales de conectividad. Fondo animado optimizado.
 - Diálogos accesibles unificados con Radix (Ajustes, Glosario, Perfil, Estadísticas), selector de tema en Ajustes, tutorial guiado que resalta elementos reales (reemplaza al asistente anterior) y carga diferida de los gráficos.
+- Backend: `api_server.py` dividido en `backend/core/runtime.py`, `backend/api/schemas.py` y 10 routers por dominio (43 rutas verificadas por AST), roles viewer/operator/admin, bitácora de auditoría (`GET /api/audit`) y migraciones SQLite versionadas, con pruebas.

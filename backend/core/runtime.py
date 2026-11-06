@@ -333,6 +333,48 @@ def require_operator_token(
 
     raise HTTPException(status_code=401, detail="Token de operador invalido o expirado.")
 
+from backend.security.roles import load_operator_roles, role_allows  # noqa: E402
+
+OPERATOR_ROLES = load_operator_roles(os.getenv("SIGNBRIDGE_OPERATOR_ROLES"), OPERATOR_HASHES.keys())
+
+
+def get_operator_role(username: str) -> str:
+    """Rol efectivo del operador; sin entrada explícita se aplica el mínimo operativo."""
+    return OPERATOR_ROLES.get(username, "operator")
+
+
+def client_ip(request: Request) -> str | None:
+    return request.client.host if request.client else None
+
+
+def audit(request: Request, actor: str, action: str, outcome: str = "ok", *, target: str | None = None, **detail) -> None:
+    """Registra una acción sensible en la bitácora de auditoría. Nunca interrumpe la petición."""
+    try:
+        sqlite_store.record_audit(
+            actor,
+            action,
+            outcome,
+            role=OPERATOR_ROLES.get(actor),
+            target=target,
+            ip=client_ip(request),
+            detail=detail or None,
+        )
+    except Exception as exc:  # la auditoría no debe tumbar la operación principal
+        logger.warning("No se pudo registrar la auditoría (%s): %s", action, exc)
+
+
+def require_role(minimum: str):
+    """Dependencia de FastAPI: exige un rol mínimo (viewer < operator < admin)."""
+
+    def dependency(request: Request, operator: str = Depends(require_operator_token)) -> str:
+        if not role_allows(get_operator_role(operator), minimum):
+            audit(request, operator, "access_denied", "denied", target=f"{request.method} {request.url.path}", required_role=minimum)
+            raise HTTPException(status_code=403, detail="Tu rol no permite esta acción.")
+        return operator
+
+    return dependency
+
+
 def get_cors_origins() -> list[str]:
     origins = os.getenv(
         "SIGNBRIDGE_CORS_ORIGINS",

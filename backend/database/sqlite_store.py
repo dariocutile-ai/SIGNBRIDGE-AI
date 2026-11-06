@@ -4,6 +4,8 @@ from pathlib import Path
 from threading import Lock
 from typing import Any
 
+from backend.database.migrations import apply_migrations, current_version
+
 
 class SQLiteStore:
     """Small operational store for settings, metrics and sessions."""
@@ -94,6 +96,57 @@ class SQLiteStore:
                 "CREATE INDEX IF NOT EXISTS idx_sign_sequences_label_participant "
                 "ON sign_sequences(label, participant_hash)"
             )
+
+        with self._lock, self._connect() as conn:
+            apply_migrations(conn)
+
+    def schema_version(self) -> int:
+        with self._lock, self._connect() as conn:
+            return current_version(conn)
+
+    def record_audit(
+        self,
+        actor: str,
+        action: str,
+        outcome: str,
+        *,
+        role: str | None = None,
+        target: str | None = None,
+        ip: str | None = None,
+        detail: dict[str, Any] | None = None,
+    ) -> None:
+        from datetime import datetime, timezone
+
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO audit_log (created_at, actor, role, action, outcome, target, ip, detail)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    actor[:64],
+                    role,
+                    action[:64],
+                    outcome[:32],
+                    target[:200] if target else None,
+                    ip,
+                    json.dumps(detail, ensure_ascii=False)[:1000] if detail else None,
+                ),
+            )
+
+    def get_audit_log(self, limit: int = 100, action: str | None = None) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 500))
+        query = "SELECT id, created_at, actor, role, action, outcome, target, ip, detail FROM audit_log"
+        params: list[Any] = []
+        if action:
+            query += " WHERE action = ?"
+            params.append(action)
+        query += " ORDER BY id DESC LIMIT ?"
+        params.append(limit)
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(query, params).fetchall()
+        return [dict(row) for row in rows]
 
     def record_metric(self, category: str, payload: dict[str, Any]) -> None:
         with self._lock, self._connect() as conn:

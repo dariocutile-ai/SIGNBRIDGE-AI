@@ -20,6 +20,8 @@ from backend.core.runtime import (
     validate_holistic_sequence,
 )
 
+from backend.core.runtime import audit, require_role
+
 router = APIRouter()
 
 
@@ -102,7 +104,8 @@ def sign_sequence_model_status(_: str = Depends(require_operator_token)):
 
 @router.post("/api/sign-sequences/model/rollback")
 @limiter.limit("5/hour")
-def rollback_sign_sequence_model(request: Request, _: str = Depends(require_operator_token)):
+def rollback_sign_sequence_model(request: Request, operator: str = Depends(require_role("admin"))):
+    audit(request, operator, "sequence_model_rollback", "requested")
     try:
         return sequence_model.rollback()
     except SequenceModelError as exc:
@@ -114,7 +117,8 @@ def rollback_sign_sequence_model(request: Request, _: str = Depends(require_oper
 
 @router.post("/api/sign-sequences/train")
 @limiter.limit("1/hour")
-def train_sign_sequence_model(request: Request, _: str = Depends(require_operator_token)):
+def train_sign_sequence_model(request: Request, operator: str = Depends(require_role("admin"))):
+    audit(request, operator, "sequence_model_train", "requested")
     try:
         return sequence_model.train()
     except (SequenceModelError, SequenceEncryptionError) as exc:
@@ -140,7 +144,8 @@ def predict_sign_sequence(request: Request, data: SignSequencePredictionData, _:
 
 @router.delete("/api/sign-sequences/{sequence_id}")
 @limiter.limit("20/minute")
-def delete_sign_sequence(request: Request, sequence_id: str, _: str = Depends(require_operator_token)):
+def delete_sign_sequence(request: Request, sequence_id: str, operator: str = Depends(require_role("admin"))):
+    audit(request, operator, "sequence_delete", "requested", target=sequence_id)
     try:
         from uuid import UUID
 

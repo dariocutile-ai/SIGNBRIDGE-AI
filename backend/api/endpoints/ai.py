@@ -18,6 +18,8 @@ from backend.core.runtime import (
     sign_context_manager,
 )
 
+from backend.core.runtime import audit, require_role
+
 router = APIRouter()
 
 
@@ -32,7 +34,8 @@ def ai_status(_: str = Depends(require_operator_token)):
 
 @router.delete("/api/ai/history")
 @limiter.limit("3/hour")
-def clear_ai_history(request: Request, _: str = Depends(require_operator_token)):
+def clear_ai_history(request: Request, operator: str = Depends(require_role("admin"))):
+    audit(request, operator, "ai_history_clear", "requested")
     deleted = memory_manager.clear_all()
     ai_router.cache.clear()
     return {"status": "success", "deleted_messages": deleted}
