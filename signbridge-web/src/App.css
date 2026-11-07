@@ -1103,3 +1103,9 @@ body {
   color: rgb(var(--brand-rgb) / 0.28);
   pointer-events: none;
 }
+
+.interpreter-badge-ok {
+  color: var(--lake);
+  border-color: rgb(var(--lake-rgb) / 0.4);
+  background: rgb(var(--lake-rgb) / 0.1);
+}

@@ -83,6 +83,15 @@ export class ClipPlayer {
     this._next();
   }
 
+  /** Reproduce un clip compilado que no está en la biblioteca (vista previa de una grabación). */
+  playClip(clip) {
+    this.queue = [];
+    this.current = clip;
+    this.time = 0;
+    this.gap = 0;
+    this.onGloss?.(clip.gloss || 'VISTA_PREVIA');
+  }
+
   stop() {
     this.queue = [];
     this.current = null;

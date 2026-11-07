@@ -86,6 +86,30 @@ export const apiService = {
     return parseJson(res, 'No se pudo leer el perfil del operador.');
   },
 
+  getAvatarClips: async () => {
+    const res = await fetchWithTimeout(`${API_URL}/avatar/clips`, { headers: getAuthHeaders(false) });
+    return parseJson(res, 'No se pudieron leer las señas del avatar.');
+  },
+
+  createAvatarClip: async (clip) => {
+    const res = await fetchWithTimeout(`${API_URL}/avatar/clips`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(clip) }, 20000);
+    return parseJson(res, 'No se pudo guardar la seña.');
+  },
+
+  validateAvatarClip: async (id, validatedBy, note) => {
+    const res = await fetchWithTimeout(`${API_URL}/avatar/clips/${encodeURIComponent(id)}/validate`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ validated_by: validatedBy, note: note || null }),
+    });
+    return parseJson(res, 'No se pudo validar la seña.');
+  },
+
+  deleteAvatarClip: async (id) => {
+    const res = await fetchWithTimeout(`${API_URL}/avatar/clips/${encodeURIComponent(id)}`, { method: 'DELETE', headers: getAuthHeaders(false) });
+    return parseJson(res, 'No se pudo eliminar la seña.');
+  },
+
   getAuditLog: async (limit = 20) => {
     const res = await fetchWithTimeout(`${API_URL}/audit?limit=${encodeURIComponent(limit)}`, { headers: getAuthHeaders(false) });
     return parseJson(res, 'No se pudo leer la auditoría.');

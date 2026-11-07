@@ -24,6 +24,7 @@ from backend.core.runtime import (
     get_cors_origins,
 )
 from backend.api.endpoints.audit import router as audit_endpoints
+from backend.api.endpoints.avatar import router as avatar_endpoints
 from backend.api.endpoints.auth import router as auth_endpoints
 from backend.api.endpoints.status import router as status_endpoints
 from backend.api.endpoints.dictionary import router as dictionary_endpoints
@@ -70,6 +71,7 @@ async def add_security_headers(request: Request, call_next):
 
 app.include_router(auth_endpoints)
 app.include_router(audit_endpoints)
+app.include_router(avatar_endpoints)
 app.include_router(status_endpoints)
 app.include_router(dictionary_endpoints)
 app.include_router(prediction_endpoints)

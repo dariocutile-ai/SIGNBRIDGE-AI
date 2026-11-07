@@ -1,16 +1,16 @@
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { avatarBus } from './avatarBus';
-import { applyClipFrame, applyMirrorFrame } from './vrmRig';
+import { applyClipFrame, applyLiveFrame } from './vrmRig';
 import { ClipPlayer } from './clipPlayer';
 import { CLIP_LIBRARY } from './clips';
 
 const DEFAULT_MODEL_URL = `${import.meta.env.BASE_URL}models/avatar.vrm`;
 
-const VrmModel = ({ url, mirror, playRequest, speed = 1, onGloss, onLoaded, onError }) => {
+const VrmModel = ({ url, live, playRequest, speed = 1, onGloss, onLoaded, onError }) => {
   const [vrm, setVrm] = useState(null);
   const clock = useRef(0);
   const [clipPlayer] = useState(() => new ClipPlayer(CLIP_LIBRARY));
@@ -29,6 +29,7 @@ const VrmModel = ({ url, mirror, playRequest, speed = 1, onGloss, onLoaded, onEr
   useEffect(() => {
     if (!playRequest) return;
     if (playRequest.stop) clipPlayer.stop();
+    else if (playRequest.clip) clipPlayer.playClip(playRequest.clip);
     else if (playRequest.glosses?.length) clipPlayer.play(playRequest.glosses);
   }, [clipPlayer, playRequest]);
   const callbacks = useRef({ onLoaded, onError });
@@ -69,17 +70,17 @@ const VrmModel = ({ url, mirror, playRequest, speed = 1, onGloss, onLoaded, onEr
   }, [url]);
 
   useEffect(() => {
-    if (!mirror) return undefined;
+    if (!live) return undefined;
     return avatarBus.subscribe();
-  }, [mirror]);
+  }, [live]);
 
   useFrame((_, delta) => {
     if (!vrm) return;
     clock.current += delta;
-    const frame = mirror ? avatarBus.getLatest() : null;
+    const frame = live ? avatarBus.getLatest() : null;
     if (frame) {
       try {
-        applyMirrorFrame(vrm, frame);
+        applyLiveFrame(vrm, frame, live);
       } catch {
         // Un fotograma incompleto no debe romper el render.
       }
@@ -92,7 +93,9 @@ const VrmModel = ({ url, mirror, playRequest, speed = 1, onGloss, onLoaded, onEr
   return vrm ? <primitive object={vrm.scene} /> : null;
 };
 
-const AvatarViewer3D = ({ modelUrl = DEFAULT_MODEL_URL, mirror = false, playRequest = null, speed = 1, onGloss, className = 'h-80' }) => {
+const AvatarViewer3D = ({ modelUrl = DEFAULT_MODEL_URL, mirror = false, live = null, playRequest = null, speed = 1, onGloss, className = 'h-80' }) => {
+  // `mirror` (compatibilidad) equivale a live = { mirror: true }.
+  const liveMode = useMemo(() => live || (mirror ? { mirror: true } : null), [live, mirror]);
   const [error, setError] = useState('');
   const [ready, setReady] = useState(false);
 
@@ -104,7 +107,7 @@ const AvatarViewer3D = ({ modelUrl = DEFAULT_MODEL_URL, mirror = false, playRequ
         <Suspense fallback={null}>
           <VrmModel
             url={modelUrl}
-            mirror={mirror}
+            live={liveMode}
             playRequest={playRequest}
             speed={speed}
             onGloss={onGloss}

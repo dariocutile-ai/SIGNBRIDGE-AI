@@ -1,46 +1,10 @@
-// Convierte landmarks de MediaPipe en rotaciones de huesos VRM usando Kalidokit.
-// Los signos/ejes dependen de la convención del modelo; ajusta RIG_AXIS_SIGN al probar con el .vrm real.
-import * as Kalidokit from 'kalidokit';
+// Aplica poses (reproductor de clips o imitación en vivo) a los huesos de un modelo VRM.
+// La conversión de landmarks a rotaciones vive en solver.js (ajusta RIG_AXIS_SIGN allí si tu modelo gira al revés).
 import { Euler, MathUtils, Quaternion } from 'three';
 import { ANIMATED_BONES } from './clipPlayer';
+import { solveFrame } from './solver';
 
-const CAMERA_SIZE = { width: 640, height: 480 };
-
-// Multiplicadores por eje (x, y, z). Si el avatar gira/dobla al revés con tu modelo, cambia el signo aquí.
-export const RIG_AXIS_SIGN = { x: 1, y: 1, z: 1 };
-
-const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Little'];
-// Kalidokit usa nombres VRM 0.x para el pulgar; VRM 1.0 los nombra distinto.
-const THUMB_BONE = { Proximal: 'Metacarpal', Intermediate: 'Proximal', Distal: 'Distal' };
-
-const lowerFirst = (name) => name.charAt(0).toLowerCase() + name.slice(1);
-
-const rigRotation = (vrm, name, rotation, dampener = 1, lerp = 0.3) => {
-  if (!rotation) return;
-  const bone = vrm.humanoid.getNormalizedBoneNode(lowerFirst(name));
-  if (!bone) return;
-  const euler = new Euler(
-    (rotation.x || 0) * dampener * RIG_AXIS_SIGN.x,
-    (rotation.y || 0) * dampener * RIG_AXIS_SIGN.y,
-    (rotation.z || 0) * dampener * RIG_AXIS_SIGN.z,
-  );
-  bone.quaternion.slerp(new Quaternion().setFromEuler(euler), lerp);
-};
-
-const rigHand = (vrm, side, hand, wristZ) => {
-  if (!hand) return;
-  const wrist = hand[`${side}Wrist`];
-  rigRotation(vrm, `${side}Hand`, { x: wrist?.x, y: wrist?.y, z: wristZ }, 1, 0.4);
-  FINGERS.forEach((finger) => {
-    ['Proximal', 'Intermediate', 'Distal'].forEach((joint) => {
-      const source = hand[`${side}${finger}${joint}`];
-      if (!source) return;
-      const target = finger === 'Thumb' ? THUMB_BONE[joint] : joint;
-      // Los dedos que no son el pulgar no tienen "Intermediate" duplicado: ya coinciden con VRM.
-      rigRotation(vrm, `${side}${finger}${target}`, source, 1, 0.5);
-    });
-  });
-};
+const lerpFor = (name) => (/Thumb|Index|Middle|Ring|Little/.test(name) ? 0.5 : /Hand$/.test(name) ? 0.4 : 0.3);
 
 const setExpression = (vrm, name, value, lerp = 0.5) => {
   const manager = vrm.expressionManager;
@@ -73,48 +37,16 @@ export const applyClipFrame = (vrm, frame, time = 0) => {
   });
 };
 
-/** Imita en vivo un fotograma del bus (modo espejo). */
-export const applyMirrorFrame = (vrm, frame) => {
+/**
+ * Imita en vivo un fotograma del bus. `mirror: true` = como un espejo; `false` = firma como la persona
+ * (es lo mismo que se guardará al grabar una seña).
+ */
+export const applyLiveFrame = (vrm, frame, { mirror = true } = {}) => {
   if (!frame) return;
-  let poseRig = null;
-  if (frame.pose && frame.poseWorld) {
-    poseRig = Kalidokit.Pose.solve(frame.poseWorld, frame.pose, {
-      runtime: 'mediapipe',
-      imageSize: CAMERA_SIZE,
-      enableLegs: false,
-    });
-    rigRotation(vrm, 'Chest', poseRig.Spine, 0.25, 0.3);
-    rigRotation(vrm, 'Spine', poseRig.Spine, 0.45, 0.3);
-    rigRotation(vrm, 'RightUpperArm', poseRig.RightUpperArm, 1, 0.3);
-    rigRotation(vrm, 'RightLowerArm', poseRig.RightLowerArm, 1, 0.3);
-    rigRotation(vrm, 'LeftUpperArm', poseRig.LeftUpperArm, 1, 0.3);
-    rigRotation(vrm, 'LeftLowerArm', poseRig.LeftLowerArm, 1, 0.3);
-  }
-
-  // La cámara va en espejo: la mano derecha de la persona controla la izquierda del avatar.
-  if (frame.rightHand) {
-    rigHand(vrm, 'Left', Kalidokit.Hand.solve(frame.rightHand, 'Left'), poseRig?.LeftHand?.z);
-  }
-  if (frame.leftHand) {
-    rigHand(vrm, 'Right', Kalidokit.Hand.solve(frame.leftHand, 'Right'), poseRig?.RightHand?.z);
-  }
-
-  if (frame.face) {
-    const face = Kalidokit.Face.solve(frame.face, {
-      runtime: 'mediapipe',
-      imageSize: CAMERA_SIZE,
-      smoothBlink: false,
-      blinkSettings: [0.25, 0.75],
-    });
-    if (face) {
-      rigRotation(vrm, 'Neck', face.head, 0.7, 0.3);
-      rigRotation(vrm, 'Head', face.head, 0.3, 0.3);
-      setExpression(vrm, 'blink', 1 - Math.min(face.eye.l, face.eye.r), 0.5);
-      setExpression(vrm, 'aa', face.mouth.shape.A, 0.4);
-      setExpression(vrm, 'ih', face.mouth.shape.I, 0.4);
-      setExpression(vrm, 'ou', face.mouth.shape.U, 0.4);
-      setExpression(vrm, 'ee', face.mouth.shape.E, 0.4);
-      setExpression(vrm, 'oh', face.mouth.shape.O, 0.4);
-    }
-  }
+  const solved = solveFrame(frame, { mirror });
+  Object.entries(solved.bones).forEach(([name, [x, y, z]]) => {
+    const bone = vrm.humanoid.getNormalizedBoneNode(name);
+    if (bone) bone.quaternion.slerp(new Quaternion().setFromEuler(new Euler(x, y, z)), lerpFor(name));
+  });
+  Object.entries(solved.expr).forEach(([name, value]) => setExpression(vrm, name, value, name === 'blink' ? 0.5 : 0.4));
 };

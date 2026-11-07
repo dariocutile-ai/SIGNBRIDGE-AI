@@ -33,10 +33,35 @@ def _audit_log(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_log_action ON audit_log (action)")
 
 
+def _avatar_clips(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS avatar_clips (
+            id TEXT PRIMARY KEY,
+            gloss TEXT NOT NULL,
+            label TEXT,
+            status TEXT NOT NULL DEFAULT 'draft',
+            duration REAL NOT NULL,
+            fps REAL NOT NULL,
+            frames INTEGER NOT NULL,
+            payload TEXT NOT NULL,
+            signer_code TEXT,
+            created_by TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            validated_by TEXT,
+            validated_at TEXT,
+            validation_note TEXT
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_avatar_clips_gloss ON avatar_clips (gloss)")
+
+
 # (versión, nombre, función). Solo se añaden al final.
 MIGRATIONS = [
     (1, "baseline", _baseline),
     (2, "audit_log", _audit_log),
+    (3, "avatar_clips", _avatar_clips),
 ]
 
 

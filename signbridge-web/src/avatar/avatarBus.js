@@ -9,11 +9,13 @@ const FACE_POINTS = 478;
 let latestFrame = null;
 let subscribers = 0;
 
-const toPoints = (flat, offset, count) => {
+const toPoints = (flat, offset, count, visibility) => {
   const points = new Array(count);
   for (let i = 0; i < count; i += 1) {
     const o = offset + i * 3;
     points[i] = { x: flat[o], y: flat[o + 1], z: flat[o + 2] };
+    // El worker no envía la visibilidad; los puntos de postura solo se publican cuando la postura fue detectada.
+    if (visibility !== undefined) points[i].visibility = visibility;
   }
   return points;
 };
@@ -36,10 +38,16 @@ export const avatarBus = {
       timestampMs: results.timestampMs,
       leftHand: results.leftVisible ? toPoints(f, 0, HAND_POINTS) : null,
       rightHand: results.rightVisible ? toPoints(f, HAND_POINTS * 3, HAND_POINTS) : null,
-      pose: results.poseVisible ? toPoints(f, POSE_FEATURE_OFFSET, POSE_POINTS) : null,
-      poseWorld: results.poseVisible && pw ? toPoints(pw, 0, POSE_POINTS) : null,
+      pose: results.poseVisible ? toPoints(f, POSE_FEATURE_OFFSET, POSE_POINTS, 1) : null,
+      poseWorld: results.poseVisible && pw ? toPoints(pw, 0, POSE_POINTS, 1) : null,
       face: results.faceVisible ? toPoints(f, FACE_FEATURE_OFFSET, FACE_POINTS) : null,
     };
   },
   getLatest: () => latestFrame,
 };
+
+// Solo desarrollo: permite inyectar fotogramas sintéticos para probar la grabación sin cámara.
+if (import.meta.env.DEV && typeof window !== 'undefined') {
+  avatarBus.inject = (frame) => { latestFrame = frame; };
+  window.__avatarBus = avatarBus;
+}

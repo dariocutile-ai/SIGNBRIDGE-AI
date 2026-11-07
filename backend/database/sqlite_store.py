@@ -148,6 +148,67 @@ class SQLiteStore:
             rows = conn.execute(query, params).fetchall()
         return [dict(row) for row in rows]
 
+    # ------------------------------------------------------------------ clips del avatar
+    _CLIP_COLUMNS = (
+        "id, gloss, label, status, duration, fps, frames, payload, signer_code, "
+        "created_by, created_at, validated_by, validated_at, validation_note"
+    )
+
+    @staticmethod
+    def _clip_row(row: sqlite3.Row) -> dict[str, Any]:
+        data = dict(row)
+        data["keys"] = json.loads(data.pop("payload"))
+        return data
+
+    def add_avatar_clip(
+        self,
+        clip_id: str,
+        gloss: str,
+        label: str | None,
+        keys: list[dict[str, Any]],
+        *,
+        duration: float,
+        fps: float,
+        signer_code: str | None,
+        created_by: str,
+    ) -> None:
+        from datetime import datetime, timezone
+
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO avatar_clips
+                    (id, gloss, label, status, duration, fps, frames, payload, signer_code, created_by, created_at)
+                VALUES (?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    clip_id, gloss, label, duration, fps, len(keys),
+                    json.dumps(keys, separators=(",", ":")), signer_code, created_by,
+                    datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                ),
+            )
+
+    def list_avatar_clips(self) -> list[dict[str, Any]]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT {self._CLIP_COLUMNS} FROM avatar_clips ORDER BY gloss, created_at DESC"
+            ).fetchall()
+        return [self._clip_row(row) for row in rows]
+
+    def validate_avatar_clip(self, clip_id: str, validated_by: str, note: str | None) -> bool:
+        from datetime import datetime, timezone
+
+        with self._lock, self._connect() as conn:
+            cursor = conn.execute(
+                "UPDATE avatar_clips SET status = 'validated', validated_by = ?, validated_at = ?, validation_note = ? WHERE id = ?",
+                (validated_by, datetime.now(timezone.utc).isoformat(timespec="seconds"), note, clip_id),
+            )
+            return cursor.rowcount > 0
+
+    def delete_avatar_clip(self, clip_id: str) -> bool:
+        with self._lock, self._connect() as conn:
+            return conn.execute("DELETE FROM avatar_clips WHERE id = ?", (clip_id,)).rowcount > 0
+
     def record_metric(self, category: str, payload: dict[str, Any]) -> None:
         with self._lock, self._connect() as conn:
             conn.execute(
