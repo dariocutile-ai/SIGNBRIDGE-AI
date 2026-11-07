@@ -1,7 +1,7 @@
 import tempfile
 import unittest
-from unittest.mock import patch
 from pathlib import Path
+from unittest.mock import patch
 
 from backend.security.model_integrity import create_artifact_integrity, verify_artifact_integrity
 from predictor import SignPredictor

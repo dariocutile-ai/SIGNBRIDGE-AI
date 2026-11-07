@@ -1,8 +1,8 @@
 import hashlib
 import hmac
 import json
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Mapping
 
 
 def _hash_path(path: Path) -> str:

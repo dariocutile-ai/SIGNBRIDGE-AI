@@ -1,10 +1,10 @@
-import json
 import hashlib
+import json
 import logging
 import os
 import shutil
 import tempfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from threading import RLock
 from time import perf_counter
@@ -335,7 +335,7 @@ class SignSequenceModel:
 
             backup_directory = None
             if self.model_path.is_file() and self.info_path.is_file():
-                backup_directory = self.history_dir / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+                backup_directory = self.history_dir / datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
                 backup_directory.mkdir(parents=True, exist_ok=False)
                 shutil.copy2(self.model_path, backup_directory / self.model_path.name)
                 shutil.copy2(self.info_path, backup_directory / self.info_path.name)
@@ -608,7 +608,7 @@ class SignSequenceModel:
             else None
         )
         metadata = {
-            "trained_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "trained_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "feature_version": FEATURE_VERSION,
             "model_feature_version": MODEL_FEATURE_VERSION,
             "sequence_length": SEQUENCE_LENGTH,
@@ -686,7 +686,7 @@ class SignSequenceModel:
 
             backup_directory = None
             if self.model_path.exists() or self.info_path.exists():
-                backup_directory = self.history_dir / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+                backup_directory = self.history_dir / datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
                 backup_directory.mkdir(parents=True, exist_ok=False)
                 if self.model_path.exists():
                     shutil.copy2(self.model_path, backup_directory / self.model_path.name)

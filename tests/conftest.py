@@ -5,7 +5,6 @@ import tempfile
 
 from passlib.context import CryptContext
 
-
 _test_data_dir = tempfile.mkdtemp(prefix="signbridge-pytest-")
 os.environ["SIGNBRIDGE_DATA_DIR"] = _test_data_dir
 os.environ["SIGNBRIDGE_LOG_DIR"] = os.path.join(_test_data_dir, "logs")

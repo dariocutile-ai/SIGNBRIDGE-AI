@@ -5,6 +5,7 @@ import pickle
 from pathlib import Path
 
 import numpy as np
+
 from backend.security.model_integrity import verify_artifact_integrity
 
 
@@ -38,7 +39,7 @@ class SignPredictor:
             return {}
 
         try:
-            with open(self.metadata_file, "r", encoding="utf-8") as f:
+            with open(self.metadata_file, encoding="utf-8") as f:
                 return json.load(f)
         except Exception:
             return {}

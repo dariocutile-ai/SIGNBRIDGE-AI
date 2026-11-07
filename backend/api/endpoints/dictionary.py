@@ -1,7 +1,7 @@
 """Glosario de señas entrenadas."""
 
-from fastapi import APIRouter
-from fastapi import Depends
+from fastapi import APIRouter, Depends
+
 from backend.core.runtime import (
     get_dataset_feature_count,
     get_dataset_summary,

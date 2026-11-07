@@ -160,7 +160,6 @@ const GuidedTour = ({ onDone }) => {
 
         <Dialog.Content asChild onKeyDown={onKeyDown} onOpenAutoFocus={(event) => { event.preventDefault(); document.getElementById('tour-next')?.focus(); }}>
           <motion.section
-            key={step.id}
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.2 }}
@@ -175,8 +174,11 @@ const GuidedTour = ({ onDone }) => {
               <Dialog.Close className="icon-chip -mr-1 -mt-1" aria-label="Omitir tutorial"><X className="h-4 w-4" aria-hidden="true" /></Dialog.Close>
             </div>
 
-            <Dialog.Title className="mt-3 text-lg font-black leading-tight text-white">{step.title}</Dialog.Title>
-            <Dialog.Description className="mt-2 text-sm leading-relaxed text-slate-300">{step.text}</Dialog.Description>
+            {/* Solo el texto se vuelve a animar al cambiar de paso: el diálogo (y su foco) permanece montado. */}
+            <motion.div key={step.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }}>
+              <Dialog.Title className="mt-3 text-lg font-black leading-tight text-white">{step.title}</Dialog.Title>
+              <Dialog.Description className="mt-2 text-sm leading-relaxed text-slate-300">{step.text}</Dialog.Description>
+            </motion.div>
 
             <div className="mt-4 flex items-center justify-between gap-3">
               <div className="flex gap-1" aria-hidden="true">

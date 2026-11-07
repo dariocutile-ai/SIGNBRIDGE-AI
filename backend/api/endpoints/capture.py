@@ -1,11 +1,10 @@
 """Captura de muestras de señas estáticas."""
 
-import pandas as pd
 import re
-from fastapi import APIRouter
-from fastapi import Depends
-from fastapi import HTTPException
-from fastapi import Request
+
+import pandas as pd
+from fastapi import APIRouter, Depends, HTTPException, Request
+
 from backend.api.schemas import CaptureData
 from backend.core.runtime import (
     DATA_FILE,

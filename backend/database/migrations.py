@@ -6,7 +6,7 @@ línea base: las tablas originales se siguen creando con `CREATE TABLE IF NOT EX
 Para cambiar el esquema, añade una entrada al final de `MIGRATIONS` (nunca edites las anteriores).
 """
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 
 def _baseline(_conn: sqlite3.Connection) -> None:
@@ -84,7 +84,7 @@ def apply_migrations(conn: sqlite3.Connection) -> list[int]:
         migrate(conn)
         conn.execute(
             "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
-            (version, name, datetime.now(timezone.utc).isoformat(timespec="seconds")),
+            (version, name, datetime.now(UTC).isoformat(timespec="seconds")),
         )
         applied.append(version)
     return applied

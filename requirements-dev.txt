@@ -1,0 +1,4 @@
+# Herramientas de desarrollo y calidad (no se instalan en producción)
+-r requirements.txt
+ruff>=0.6
+pip-audit>=2.7

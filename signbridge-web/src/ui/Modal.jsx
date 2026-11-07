@@ -1,4 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog';
+import { useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { X } from 'lucide-react';
 
@@ -6,7 +7,9 @@ import { X } from 'lucide-react';
  * Diálogo accesible (Radix: trampa de foco, Escape, aria) con entrada animada.
  * Se controla con `open` / `onClose`; no se monta nada cuando está cerrado.
  */
-const Modal = ({ open, onClose, title, description, icon: Icon, children, size = 'max-w-6xl', actions, padded = true }) => (
+const Modal = ({ open, onClose, title, description, icon: Icon, children, size = 'max-w-6xl', actions, padded = true }) => {
+  const contentRef = useRef(null);
+  return (
   <Dialog.Root open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
     <AnimatePresence>
       {open && (
@@ -15,8 +18,11 @@ const Modal = ({ open, onClose, title, description, icon: Icon, children, size =
             <motion.div className="modal-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} />
           </Dialog.Overlay>
           <div className="modal-frame">
-            <Dialog.Content asChild forceMount>
+            {/* El foco inicial va al propio diálogo (no al primer botón): así no se abre un tooltip y Escape cierra el diálogo a la primera. */}
+            <Dialog.Content asChild forceMount onOpenAutoFocus={(event) => { event.preventDefault(); contentRef.current?.focus(); }}>
               <motion.section
+                ref={contentRef}
+                tabIndex={-1}
                 className={`modal-panel ${size}`}
                 initial={{ opacity: 0, y: 18, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -48,6 +54,7 @@ const Modal = ({ open, onClose, title, description, icon: Icon, children, size =
       )}
     </AnimatePresence>
   </Dialog.Root>
-);
+  );
+};
 
 export default Modal;

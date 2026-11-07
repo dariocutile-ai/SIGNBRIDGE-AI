@@ -9,15 +9,14 @@ import shutil
 import tempfile
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
-from typing import List, Tuple
 
 import numpy as np
+
 from backend.ai.training_pipeline import prepare_training_data
 from backend.security.model_integrity import create_artifact_integrity
-
 
 ALLOWED_LANDMARK_LENGTHS = {63, 126}
 MODEL_REGISTRY = {"random_forest", "svm", "mlp", "tensorflow"}
@@ -102,7 +101,7 @@ class ModelManager:
         elif path.exists():
             path.unlink()
 
-    def save_data(self, landmarks: List[float], label: str) -> None:
+    def save_data(self, landmarks: list[float], label: str) -> None:
         if not landmarks or len(landmarks) not in ALLOWED_LANDMARK_LENGTHS:
             self.logger.warning(f"Frame incompleto ignorado: {len(landmarks) if landmarks else 0} valores.")
             return
@@ -137,7 +136,7 @@ class ModelManager:
 
             self.logger.info(f"Versionado de modelos creado en: {backup_folder}")
             return True
-        except Exception as exc:
+        except Exception:
             self.logger.exception("Could not create the model backup before replacement.")
             return False
 
@@ -173,7 +172,7 @@ class ModelManager:
             if temporary_path and temporary_path.exists():
                 temporary_path.unlink()
 
-    def restore_backup(self) -> Tuple[bool, str]:
+    def restore_backup(self) -> tuple[bool, str]:
         with self.file_lock:
             try:
                 if not any(os.path.exists(filepath + ".bak") for filepath in self._managed_artifacts()):
@@ -257,7 +256,7 @@ class ModelManager:
         raw_train_samples: int,
         dataset_sha256: str,
         start_time: float,
-    ) -> Tuple[bool, str]:
+    ) -> tuple[bool, str]:
         try:
             os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
             import tensorflow as tf
@@ -335,7 +334,7 @@ class ModelManager:
         training_seconds = round(time.time() - start_time, 2)
         best_val_accuracy = max(history.history.get("val_accuracy", [0.0]))
         metadata = {
-            "trained_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "trained_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "algorithm": "tensorflow",
             "model_backend": "tensorflow",
             "model_type": "TensorFlowKeras",
@@ -344,7 +343,7 @@ class ModelManager:
             "samples": int(len(y)),
             "processed_samples": int(len(X_combined)),
             "classes": labels_sorted,
-            "class_counts": {str(k): int(v) for k, v in dict(zip(*np.unique(y, return_counts=True))).items()},
+            "class_counts": {str(k): int(v) for k, v in dict(zip(*np.unique(y, return_counts=True), strict=True)).items()},
             "accuracy": round(float(accuracy) / 100, 4),
             "accuracy_percent": round(float(accuracy), 2),
             "precision_global_porcentaje": round(float(accuracy), 2),
@@ -388,7 +387,7 @@ class ModelManager:
         self.logger.info(f"Entrenamiento TensorFlow completado en {training_seconds}s. Precision: {accuracy:.2f}%.")
         return True, f"Modelo TensorFlow entrenado con {len(y)} muestras y precision {accuracy:.2f}%."
 
-    def train_model(self, algorithm: str = "random_forest") -> Tuple[bool, str]:
+    def train_model(self, algorithm: str = "random_forest") -> tuple[bool, str]:
         with self.file_lock:
             if (
                 not self.integrity_key
@@ -490,7 +489,7 @@ class ModelManager:
 
                 training_seconds = round(time.time() - start_time, 2)
                 metadata = {
-                    "trained_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    "trained_at": datetime.now(UTC).isoformat(timespec="seconds"),
                     "algorithm": algorithm,
                     "model_backend": "sklearn",
                     "model_type": type(model).__name__,
@@ -537,13 +536,13 @@ class ModelManager:
 
                 self.logger.info(f"Entrenamiento completado en {training_seconds}s. Precision: {accuracy:.2f}%.")
                 return True, f"Modelo {algorithm} entrenado con {len(y)} muestras y precision {accuracy:.2f}%."
-            except Exception as exc:
+            except Exception:
                 self.logger.exception("Model training failed")
                 return False, "El entrenamiento falló. Revise el registro local del backend."
             finally:
                 gc.collect()
 
-    def reset_data(self) -> Tuple[bool, str]:
+    def reset_data(self) -> tuple[bool, str]:
         self.logger.info("Iniciando el restablecimiento del dataset y los modelos activos.")
         with self.file_lock:
             try:
@@ -551,7 +550,7 @@ class ModelManager:
                 existing_files = [path for path in active_files if path.exists()]
                 backup_dir = None
                 if existing_files:
-                    backup_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+                    backup_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
                     backup_dir = Path(self.csv_file).parent / "reset_backups" / backup_id
                     backup_dir.mkdir(parents=True, exist_ok=False)
                     for filepath in existing_files:

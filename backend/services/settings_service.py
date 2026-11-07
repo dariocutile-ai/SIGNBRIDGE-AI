@@ -1,8 +1,7 @@
-from typing import Any
 import math
+from typing import Any
 
 from backend.database.sqlite_store import SQLiteStore
-
 
 DEFAULT_APP_SETTINGS = {
     "confidence_threshold": 70,

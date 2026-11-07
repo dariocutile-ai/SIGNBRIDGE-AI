@@ -185,6 +185,8 @@ const LoginScreen = ({ onLogin }) => {
               </div>
             </div>
 
+            {/* En pantallas pequeñas el titular grande no se muestra; este encabezado de nivel 1 sigue disponible para lectores de pantalla. */}
+            <h1 className="sr-only lg:hidden">SignBridge AI: acceso del operador</h1>
             <h2 className="text-3xl font-black text-white tracking-tight">Acceso del operador</h2>
             <p className="text-sm text-slate-400 mt-2">Ingresa tus datos para abrir la consola de traducción.</p>
           </div>

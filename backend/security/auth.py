@@ -2,11 +2,10 @@ import json
 import threading
 import time
 from collections import defaultdict, deque
-from typing import Iterable
+from collections.abc import Iterable
 
 from fastapi import HTTPException, Request
 from passlib.context import CryptContext
-
 
 PASSWORD_CONTEXT = CryptContext(schemes=["bcrypt"], deprecated="auto")
 

@@ -1,13 +1,11 @@
 """Estado del servicio, modelo, actividad y estadísticas."""
 
+from datetime import datetime
+
 import numpy as np
 import pandas as pd
-from backend.security.auth import get_websocket_token
-from datetime import datetime
-from fastapi import APIRouter
-from fastapi import Depends
-from fastapi import WebSocket
-from fastapi import WebSocketDisconnect
+from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+
 from backend.core.runtime import (
     ALLOWED_LANDMARK_LENGTHS,
     API_VERSION,
@@ -29,6 +27,7 @@ from backend.core.runtime import (
     sign_context_manager,
     ws_manager,
 )
+from backend.security.auth import get_websocket_token
 
 router = APIRouter()
 

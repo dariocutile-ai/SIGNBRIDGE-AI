@@ -1,26 +1,23 @@
 """Secuencias dinámicas de señas (captura, modelo y predicción)."""
 
 import re
-from backend.ai.sequence_model import SequenceModelError
-from backend.security.sequence_crypto import SequenceEncryptionError
-from backend.security.sequence_crypto import encrypt_sequence_payload
-from backend.security.sequence_crypto import participant_digest
-from fastapi import APIRouter
-from fastapi import Depends
-from fastapi import HTTPException
-from fastapi import Request
 from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from backend.ai.sequence_model import SequenceModelError
 from backend.api.schemas import SignSequenceData, SignSequencePredictionData
 from backend.core.runtime import (
+    audit,
     limiter,
     logger,
     require_operator_token,
+    require_role,
     sequence_model,
     sqlite_store,
     validate_holistic_sequence,
 )
-
-from backend.core.runtime import audit, require_role
+from backend.security.sequence_crypto import SequenceEncryptionError, encrypt_sequence_payload, participant_digest
 
 router = APIRouter()
 

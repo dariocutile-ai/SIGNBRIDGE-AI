@@ -11,7 +11,18 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from backend.api.endpoints.ai import router as ai_endpoints
+from backend.api.endpoints.audit import router as audit_endpoints
+from backend.api.endpoints.auth import router as auth_endpoints
+from backend.api.endpoints.avatar import router as avatar_endpoints
+from backend.api.endpoints.capture import router as capture_endpoints
+from backend.api.endpoints.dictionary import router as dictionary_endpoints
+from backend.api.endpoints.nlp import router as nlp_endpoints
+from backend.api.endpoints.prediction import router as prediction_endpoints
+from backend.api.endpoints.sequences import router as sequences_endpoints
 from backend.api.endpoints.status import model_status
+from backend.api.endpoints.status import router as status_endpoints
+from backend.api.endpoints.training import router as training_endpoints
 from backend.api.routes.system_routes import router as system_router
 from backend.api.routes.v2_router import router as v2_router
 from backend.core.runtime import *  # noqa: F401,F403 - compatibilidad: api_server.<nombre>
@@ -23,17 +34,7 @@ from backend.core.runtime import (
     get_cors_origin_regex,
     get_cors_origins,
 )
-from backend.api.endpoints.audit import router as audit_endpoints
-from backend.api.endpoints.avatar import router as avatar_endpoints
-from backend.api.endpoints.auth import router as auth_endpoints
-from backend.api.endpoints.status import router as status_endpoints
-from backend.api.endpoints.dictionary import router as dictionary_endpoints
-from backend.api.endpoints.prediction import router as prediction_endpoints
-from backend.api.endpoints.capture import router as capture_endpoints
-from backend.api.endpoints.sequences import router as sequences_endpoints
-from backend.api.endpoints.training import router as training_endpoints
-from backend.api.endpoints.nlp import router as nlp_endpoints
-from backend.api.endpoints.ai import router as ai_endpoints
+from backend.services.metrics_service import MetricsService
 
 app = FastAPI(title="SignBridge AI API", version=API_VERSION)
 if Limiter:

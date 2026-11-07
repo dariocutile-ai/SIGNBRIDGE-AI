@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from datetime import UTC
 from pathlib import Path
 from threading import Lock
 from typing import Any
@@ -115,7 +116,7 @@ class SQLiteStore:
         ip: str | None = None,
         detail: dict[str, Any] | None = None,
     ) -> None:
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         with self._lock, self._connect() as conn:
             conn.execute(
@@ -124,7 +125,7 @@ class SQLiteStore:
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    datetime.now(UTC).isoformat(timespec="seconds"),
                     actor[:64],
                     role,
                     action[:64],
@@ -172,7 +173,7 @@ class SQLiteStore:
         signer_code: str | None,
         created_by: str,
     ) -> None:
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         with self._lock, self._connect() as conn:
             conn.execute(
@@ -184,7 +185,7 @@ class SQLiteStore:
                 (
                     clip_id, gloss, label, duration, fps, len(keys),
                     json.dumps(keys, separators=(",", ":")), signer_code, created_by,
-                    datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    datetime.now(UTC).isoformat(timespec="seconds"),
                 ),
             )
 
@@ -196,12 +197,12 @@ class SQLiteStore:
         return [self._clip_row(row) for row in rows]
 
     def validate_avatar_clip(self, clip_id: str, validated_by: str, note: str | None) -> bool:
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         with self._lock, self._connect() as conn:
             cursor = conn.execute(
                 "UPDATE avatar_clips SET status = 'validated', validated_by = ?, validated_at = ?, validation_note = ? WHERE id = ?",
-                (validated_by, datetime.now(timezone.utc).isoformat(timespec="seconds"), note, clip_id),
+                (validated_by, datetime.now(UTC).isoformat(timespec="seconds"), note, clip_id),
             )
             return cursor.rowcount > 0
 

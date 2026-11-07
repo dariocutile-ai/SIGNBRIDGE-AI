@@ -9,7 +9,6 @@ from pathlib import Path
 
 from passlib.context import CryptContext
 
-
 ENV_KEY = "SIGNBRIDGE_OPERATOR_HASHES"
 PASSWORD_CONTEXT = CryptContext(schemes=["bcrypt"], deprecated="auto")
 

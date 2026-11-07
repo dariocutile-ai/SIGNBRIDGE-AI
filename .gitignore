@@ -71,3 +71,7 @@ dist/
 tmp-backend-test-data/
 tmp-backend-test-logs/
 signbridge-web/public/models/*.task.tmp
+
+# Playwright
+signbridge-web/test-results/
+signbridge-web/playwright-report/

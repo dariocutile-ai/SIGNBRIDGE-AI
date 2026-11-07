@@ -1,12 +1,10 @@
 """Entrenamiento y reinicio del modelo estático."""
 
 import shutil
-from datetime import datetime
-from datetime import timezone
-from fastapi import APIRouter
-from fastapi import Depends
-from fastapi import HTTPException
-from fastapi import Request
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+
 from backend.core.runtime import (
     BASE_DIR,
     DATA_FILE,
@@ -14,15 +12,14 @@ from backend.core.runtime import (
     MODEL_INFO_FILE,
     SCALER_FILE,
     TENSORFLOW_MODEL_FILE,
+    audit,
     limiter,
     logger,
     model_manager,
     predictor,
     read_model_info,
-    require_operator_token,
+    require_role,
 )
-
-from backend.core.runtime import audit, require_role
 
 router = APIRouter()
 
@@ -59,7 +56,7 @@ def reset_data(request: Request, operator: str = Depends(require_role("admin")))
         existing = [path for path in reset_files if path.exists()]
         backup_dir = None
         if existing:
-            backup_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+            backup_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
             backup_dir = BASE_DIR / "reset_backups" / backup_id
             backup_dir.mkdir(parents=True, exist_ok=False)
             for file_path in existing:

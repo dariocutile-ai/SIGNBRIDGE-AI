@@ -23,12 +23,10 @@ const RadialGauge = ({ percent, label, detail, tone, lowerIsBetter = true, size 
       <div
         className="relative"
         style={{ width: size, height: size }}
-        role="meter"
-        aria-label={label}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={known ? Math.round(value) : undefined}
-        aria-valuetext={known ? `${Math.round(value)}%` : 'sin datos'}
+        // `meter` exige un valor; sin datos se anuncia como imagen con texto alternativo.
+        {...(known
+          ? { role: 'meter', 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(value), 'aria-valuetext': `${Math.round(value)}%` }
+          : { role: 'img', 'aria-label': `${label}: sin datos` })}
       >
         <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden="true">
           <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="rgb(var(--line-rgb) / 0.18)" strokeWidth={stroke} />

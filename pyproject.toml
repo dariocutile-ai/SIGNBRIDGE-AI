@@ -1,0 +1,40 @@
+[project]
+name = "signbridge-ai"
+version = "2.1.0"
+description = "Asistencia para la Lengua de Señas Boliviana (LSBO): API FastAPI, MediaPipe y modelos locales"
+requires-python = ">=3.11"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = [
+  "build",
+  "dist",
+  "no usar",
+  "tmp-backend-test-data",
+  "tmp-backend-test-logs",
+  "models_history",
+  "reset_backups",
+  "signbridge-web",
+  "logs",
+]
+
+[tool.ruff.lint]
+# F: errores reales (imports sobrantes, nombres sin definir); E4/E7/E9: sintaxis y comparaciones;
+# B: errores frecuentes (bugbear); I: orden de imports; UP: sintaxis moderna de Python.
+select = ["E4", "E7", "E9", "F", "B", "I", "UP"]
+ignore = [
+  "B008",   # FastAPI usa Depends()/Query() como valores por defecto
+  "UP007",  # mantener compatibilidad de estilo con el código existente
+]
+
+[tool.ruff.lint.per-file-ignores]
+# api_server.py reexporta nombres de runtime para mantener compatibilidad (api_server.<nombre>).
+"api_server.py" = ["F401", "F403", "F405", "E402"]
+"tests/*" = ["B011"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["backend", "api_server", "model_manager", "predictor", "ai_assistant"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

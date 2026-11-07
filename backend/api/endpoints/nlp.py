@@ -1,7 +1,7 @@
 """Corrección gramatical de frases."""
 
-from fastapi import APIRouter
-from fastapi import Depends
+from fastapi import APIRouter, Depends
+
 from backend.api.schemas import TextData
 from backend.core.runtime import nlp_engine, require_operator_token
 

@@ -1,24 +1,22 @@
 """Asistente de IA (REST y WebSocket)."""
 
-from fastapi import APIRouter
-from fastapi import Depends
-from fastapi import HTTPException
-from fastapi import Request
+from fastapi import APIRouter, Depends, HTTPException, Request
+
 from backend.api.schemas import AIChatData, AISignPhraseData, SignBufferData
 from backend.core.runtime import (
     BASE_DIR,
     ai_router,
     ai_service,
+    audit,
     limiter,
     memory_manager,
     nlp_engine,
     professional_loggers,
     require_operator_token,
+    require_role,
     settings_service,
     sign_context_manager,
 )
-
-from backend.core.runtime import audit, require_role
 
 router = APIRouter()
 
@@ -49,7 +47,7 @@ async def ai_chat(request: Request, data: AIChatData, _: str = Depends(require_o
         result = await ai_service.chat(data, allow_external=allow_external)
         return result
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         professional_loggers["errors"].exception("AI chat failed")
         raise HTTPException(status_code=502, detail="El asistente no está disponible en este momento.") from exc

@@ -51,7 +51,7 @@ class FakeKerasModels:
 class SequenceModelLifecycleTests(unittest.TestCase):
     def _write_signed_version(self, model_path, info_path, key, *, fingerprint, trained_at):
         model_path.parent.mkdir(parents=True, exist_ok=True)
-        model_path.write_bytes(f"model:{trained_at}".encode("utf-8"))
+        model_path.write_bytes(f"model:{trained_at}".encode())
         metadata = {
             "feature_version": FEATURE_VERSION,
             "model_feature_version": MODEL_FEATURE_VERSION,

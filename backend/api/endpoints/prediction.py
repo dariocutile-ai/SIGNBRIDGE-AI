@@ -1,13 +1,9 @@
 """Predicción de señas (REST y WebSocket)."""
 
-from backend.security.auth import get_websocket_token
-from fastapi import APIRouter
-from fastapi import Depends
-from fastapi import HTTPException
-from fastapi import Request
-from fastapi import WebSocket
-from fastapi import WebSocketDisconnect
 from time import perf_counter
+
+from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
+
 from backend.api.schemas import LandmarksData
 from backend.core.runtime import (
     ALLOWED_LANDMARK_LENGTHS,
@@ -19,6 +15,7 @@ from backend.core.runtime import (
     require_operator_token,
     validate_landmarks,
 )
+from backend.security.auth import get_websocket_token
 
 router = APIRouter()
 

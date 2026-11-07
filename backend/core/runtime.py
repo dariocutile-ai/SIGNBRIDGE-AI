@@ -7,25 +7,19 @@ cada uno por su cuenta.
 import json
 import logging
 import os
-import re
 import shutil
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from time import perf_counter
-from typing import Literal
-from uuid import uuid4
+
+import jwt
 import numpy as np
 import pandas as pd
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
-from fastapi.security import OAuth2PasswordBearer
 from dotenv import load_dotenv
-import jwt
+from fastapi import Depends, Header, HTTPException, Request
+from fastapi.security import OAuth2PasswordBearer
 from jwt.exceptions import PyJWTError as JWTError
-from pydantic import BaseModel, ConfigDict, Field
+
 try:
     from slowapi import Limiter, _rate_limit_exceeded_handler
     from slowapi.errors import RateLimitExceeded
@@ -41,24 +35,17 @@ from backend.ai.ai_router import AIRouter
 from backend.ai.context_manager import SignContextManager
 from backend.ai.memory_manager import MemoryManager
 from backend.ai.prompt_manager import PromptManager
-from backend.ai.sequence_model import SignSequenceModel, SequenceModelError
+from backend.ai.sequence_model import SignSequenceModel
+from backend.api.schemas import HolisticSequenceFrame
 from backend.config.settings import load_settings
 from backend.database.sqlite_store import SQLiteStore
 from backend.realtime.connection_manager import ConnectionManager
+from backend.security.auth import load_jwt_secret, load_operator_hashes
 from backend.services.ai_service import AIService
-from backend.services.metrics_service import MetricsService
 from backend.services.settings_service import SettingsService
-from backend.security.auth import get_websocket_token, load_jwt_secret, load_operator_hashes, login_operator
-from backend.security.sequence_crypto import (
-    SequenceEncryptionError,
-    encrypt_sequence_payload,
-    participant_digest,
-)
 from backend.utils.logging_config import configure_professional_logging
 from model_manager import ModelManager
 from predictor import SignPredictor
-
-from backend.api.schemas import HolisticSequenceFrame
 
 API_VERSION = "2.1"
 
@@ -287,7 +274,7 @@ def authenticate_operator(username: str, password: str) -> str | None:
     return username
 
 def create_access_token(data: dict, expires_delta: timedelta | None = None) -> str:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     to_encode = {
         **data,
         "iat": int(now.timestamp()),
@@ -309,7 +296,7 @@ def decode_operator_token(token: str | None) -> str | None:
             audience=JWT_AUDIENCE,
             options={"require": ["exp", "iat", "iss", "aud", "sub"]},
         )
-        now = datetime.now(timezone.utc).timestamp()
+        now = datetime.now(UTC).timestamp()
         if not isinstance(payload.get("iat"), (int, float)) or payload["iat"] > now + 60:
             return None
         if not isinstance(payload.get("exp"), (int, float)) or payload["exp"] <= now:
@@ -410,9 +397,9 @@ def validate_holistic_sequence(frames: list[HolisticSequenceFrame]) -> tuple[int
     duration_ms = timestamps[-1] - timestamps[0]
     if duration_ms < 700 or duration_ms > 8000:
         raise HTTPException(status_code=422, detail="La grabación debe durar entre 0,7 y 8 segundos.")
-    if any(right <= left for left, right in zip(timestamps, timestamps[1:])):
+    if any(right <= left for left, right in zip(timestamps, timestamps[1:], strict=False)):
         raise HTTPException(status_code=422, detail="Los tiempos de los fotogramas no son válidos.")
-    if any((right - left) > 600 for left, right in zip(timestamps, timestamps[1:])):
+    if any((right - left) > 600 for left, right in zip(timestamps, timestamps[1:], strict=False)):
         raise HTTPException(status_code=422, detail="Se perdieron demasiados fotogramas; repite la grabación.")
 
     frame_count = len(frames)
@@ -507,7 +494,7 @@ def read_model_info() -> dict:
         return derive_model_metrics()
 
     try:
-        with open(MODEL_INFO_FILE, "r", encoding="utf-8") as f:
+        with open(MODEL_INFO_FILE, encoding="utf-8") as f:
             return normalize_model_info(json.load(f))
     except Exception:
         logger.exception("Model metadata could not be read")
