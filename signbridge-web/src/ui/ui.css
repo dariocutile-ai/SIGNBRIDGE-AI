@@ -201,3 +201,10 @@
     transition: none;
   }
 }
+
+.tour-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 119;
+  background: transparent;
+}

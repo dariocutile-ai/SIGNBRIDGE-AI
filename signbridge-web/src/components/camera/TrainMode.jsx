@@ -41,7 +41,7 @@ const TrainMode = ({
           <p className="text-xs text-slate-300 mt-1">Dataset actual: {modelStatus?.dataset_samples || 0} muestras, {modelStatus?.dataset_classes || 0} clases, balance {Math.round((modelStatus?.dataset_balance_ratio || 0) * 100)}%.</p>
         </div>
         <div className="flex flex-col sm:flex-row gap-2">
-          <select value={modelAlgorithm} onChange={(e) => setModelAlgorithm(e.target.value)} className="rounded-xl border border-amber-500/25 bg-slate-950 px-3 py-3 text-sm font-black text-white outline-none">
+          <select value={modelAlgorithm} aria-label="Algoritmo del modelo" onChange={(e) => setModelAlgorithm(e.target.value)} className="rounded-xl border border-amber-500/25 bg-slate-950 px-3 py-3 text-sm font-black text-white outline-none">
             <option value="random_forest">Random Forest</option>
             <option value="tensorflow">TensorFlow</option>
             <option value="svm">SVM</option>

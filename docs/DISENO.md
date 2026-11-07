@@ -65,3 +65,14 @@ Texto sobre superficie 14,4:1 · slate-400 5,6:1 · slate-500 5,1:1 · coral sob
 - **Tutorial guiado** (`src/components/GuidedTour.jsx`): resalta elementos reales mediante atributos `data-tour` (cámara, reconocimiento, intérprete, chat) y selectores de navegación. Si un elemento no está visible (p. ej. en móvil) el paso se muestra centrado. Navegación con teclado (←/→/Esc). Se puede repetir desde Ajustes → «Ver el tutorial de nuevo».
 - Ajustes incluye el selector de tema (Sistema / Claro / Oscuro).
 - Los gráficos (Recharts) están en `src/dashboard/charts.jsx` y se cargan de forma diferida: el panel de estadísticas pesa ~87 kB y los gráficos ~377 kB solo cuando hay datos.
+
+## Accesibilidad verificada
+
+Se ejecutó **axe-core 4.14** (reglas WCAG 2.0/2.1 A y AA más buenas prácticas) sobre la interfaz en tema oscuro y claro, con **0 violaciones** en:
+
+- Pantalla de acceso, los 6 modos de trabajo (Reconocer, Capturar, Señal dinámica, Entrenar, Academia, Revisión) en escritorio y móvil.
+- Estadísticas, Ajustes, Glosario, Perfil, el cajón de Chat/Intérprete y el tutorial guiado.
+
+Correcciones de esta ronda: nombres accesibles en botones de icono (panel técnico y bloqueo), etiqueta del selector de algoritmo, regiones con desplazamiento enfocables por teclado (chat y actividad reciente), `<main>` en el acceso, contraste de rellenos de marca/púrpura/rojo (≥ 4,5:1) y del texto sobre rellenos brillantes en el tema claro, `aria-controls` válidos en el cajón y capa Radix en el tutorial.
+
+Para repetir la auditoría: con el servidor de desarrollo activo, carga `/node_modules/axe-core/axe.min.js` en la consola del navegador y ejecuta `axe.run(document)` en cada pantalla (`axe-core` es solo dependencia de desarrollo).

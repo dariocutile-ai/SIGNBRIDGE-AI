@@ -439,6 +439,7 @@ const ChatPanel = ({ apiStatus, chatLog, setChatLog, isMuted, setIsMuted, focusM
 
       <div
         role="log"
+        tabIndex={0}
         aria-label="Historial de comunicación"
         aria-live="polite"
         className={`mb-3 flex flex-1 flex-col overflow-y-auto rounded-3xl border p-4 shadow-[0_8px_32px_0_rgb(var(--shadow-rgb)/0.18)] transition-all sm:p-5 ${kioskMode ? 'border-white/5 bg-black/40 backdrop-blur-2xl' : 'border-white/10 bg-slate-900/30 backdrop-blur-xl'}`}

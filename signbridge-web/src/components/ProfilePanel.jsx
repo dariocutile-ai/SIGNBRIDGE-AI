@@ -43,7 +43,7 @@ const ProfilePanel = ({ operator, sessionStartedAt, stats, onClose, onLogout }) 
         <button onClick={requestClose} className="flex-1 px-4 py-3 text-sm font-black border rounded-xl border-white/10 text-slate-200">
           Volver
         </button>
-        <button onClick={onLogout} className="flex-1 px-4 py-3 text-sm font-black text-white rounded-xl bg-rose-500">
+        <button onClick={onLogout} className="flex-1 px-4 py-3 text-sm font-black text-white rounded-xl bg-rose-600">
           Cerrar sesión
         </button>
       </div>

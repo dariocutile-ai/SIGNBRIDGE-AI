@@ -42,7 +42,7 @@ const DynamicMode = ({
         <button
           onClick={mode === 'DYNAMIC_CAPTURE' ? stopCapture : startDynamicPrediction}
           disabled={!isCameraActive || !apiStatus || (!sequenceModelStatus.model_ready && mode !== 'DYNAMIC_CAPTURE') || mode === 'PREDICTING_SEQUENCE' || mode === 'SAVING'}
-          className={`rounded-xl px-4 py-2.5 text-sm font-black disabled:cursor-not-allowed disabled:opacity-40 ${mode === 'DYNAMIC_CAPTURE' ? 'bg-rose-500 text-white' : 'bg-violet-400 text-slate-950'}`}
+          className={`rounded-xl px-4 py-2.5 text-sm font-black disabled:cursor-not-allowed disabled:opacity-40 ${mode === 'DYNAMIC_CAPTURE' ? 'bg-rose-600 text-white' : 'bg-violet-400 text-slate-950'}`}
         >
           {mode === 'DYNAMIC_CAPTURE' ? 'Finalizar prueba' : mode === 'PREDICTING_SEQUENCE' ? 'Reconociendo…' : 'Probar una seña'}
         </button>

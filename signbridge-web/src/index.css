@@ -325,3 +325,9 @@ body {
 :root[data-theme="light"] .bg-sky-400 {
   color: #1a0a05;
 }
+
+/* `text-slate-950` se usa siempre como texto oscuro sobre rellenos brillantes (ámbar, esmeralda, púrpura...).
+   Al invertir la escala en el tema claro pasaría a ser casi blanco; se fija para mantener el contraste. */
+:root[data-theme="light"] .text-slate-950 {
+  color: #0a0f21;
+}

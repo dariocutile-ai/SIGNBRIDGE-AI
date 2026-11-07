@@ -90,7 +90,7 @@ const LoginScreen = ({ onLogin }) => {
   };
 
   return (
-    <div className="app-shell h-screen w-screen bg-slate-950 flex items-center justify-center relative overflow-hidden font-sans p-4 sm:p-8">
+    <main className="app-shell h-screen w-screen bg-slate-950 flex items-center justify-center relative overflow-hidden font-sans p-4 sm:p-8">
       <div className="absolute inset-0 subtle-grid opacity-40 pointer-events-none" />
 
       <AnimatePresence>
@@ -267,7 +267,7 @@ const LoginScreen = ({ onLogin }) => {
           </div>
         </section>
       </motion.div>
-    </div>
+    </main>
   );
 };
 

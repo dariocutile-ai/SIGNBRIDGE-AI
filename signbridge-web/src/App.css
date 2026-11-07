@@ -249,7 +249,7 @@ body,
 
 .workflow-nav-item-active {
   border-color: var(--brand-soft);
-  background: var(--brand);
+  background: var(--brand-soft);
   color: rgb(15, 23, 42);
 }
 
@@ -421,7 +421,8 @@ body,
 
   .chat-drawer-toggle {
     position: fixed;
-    top: calc(var(--app-header-height) + 76px);
+    top: auto;
+    bottom: 24px;
     right: 24px;
     z-index: 35;
     display: inline-flex;
@@ -429,7 +430,7 @@ body,
     gap: 8px;
     border: 1px solid rgba(249, 106, 67, 0.4);
     border-radius: 999px;
-    background: var(--brand);
+    background: var(--brand-soft);
     color: rgb(15, 23, 42);
     padding: 12px 16px;
     font-size: 14px;
@@ -486,7 +487,7 @@ body,
 
   .workflow-bottom-item-active {
     border-color: rgba(249, 106, 67, 0.7);
-    background: var(--brand);
+    background: var(--brand-soft);
     color: rgb(15, 23, 42);
   }
 
@@ -512,7 +513,7 @@ body,
     gap: 8px;
     border: 1px solid rgba(249, 106, 67, 0.4);
     border-radius: 999px;
-    background: var(--brand);
+    background: var(--brand-soft);
     color: rgb(15, 23, 42);
     padding: 11px 14px;
     font-size: 13px;
@@ -632,7 +633,7 @@ body {
 
 .topbar-actions .header-action-button[data-header-action='dashboard'] {
   border-color: rgba(249, 106, 67, 0.5);
-  background: var(--brand);
+  background: var(--brand-soft);
   color: rgb(2, 20, 36);
   box-shadow: 0 6px 16px rgba(249, 106, 67, 0.16);
 }

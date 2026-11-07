@@ -146,6 +146,8 @@ const GuidedTour = ({ onDone }) => {
   return (
     <Dialog.Root open onOpenChange={(open) => { if (!open) finish(); }}>
       <Dialog.Portal>
+        {/* Capa transparente: bloquea clics en la interfaz mientras dura el tutorial. */}
+        <Dialog.Overlay className="tour-overlay" />
         {/* Atenuación con recorte: el "agujero" es el propio elemento resaltado. */}
         <div className="tour-dim" aria-hidden="true">
           {rect ? (

@@ -1088,12 +1088,12 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, scriptsError, o
         </div>
         <div className="flex gap-2">
           {showTechnicalMode && !kioskMode && (
-             <button onClick={() => setShowHUD(!showHUD)} className={`icon-button control-button transition-colors ${showHUD ? 'text-purple-300 border-purple-500/50' : 'text-slate-400 hover:text-purple-300'}`}>
+             <button type="button" onClick={() => setShowHUD(!showHUD)} aria-pressed={showHUD} aria-label={showHUD ? 'Ocultar panel técnico de la cámara' : 'Mostrar panel técnico de la cámara'} title="Panel técnico" className={`icon-button control-button transition-colors ${showHUD ? 'text-purple-300 border-purple-500/50' : 'text-slate-400 hover:text-purple-300'}`}>
                 <Terminal className="w-4 h-4" />
              </button>
           )}
           {!kioskMode && (
-            <button onClick={() => setIsLocked(!isLocked)} className={`icon-button control-button transition-colors ${isLocked ? 'text-amber-300 border-amber-500/50' : 'text-slate-400'}`}>
+            <button type="button" onClick={() => setIsLocked(!isLocked)} aria-pressed={isLocked} aria-label={isLocked ? 'Desbloquear controles' : 'Bloquear controles'} title={isLocked ? 'Desbloquear controles' : 'Bloquear controles'} className={`icon-button control-button transition-colors ${isLocked ? 'text-amber-300 border-amber-500/50' : 'text-slate-400'}`}>
               {isLocked ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
             </button>
           )}

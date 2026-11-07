@@ -52,7 +52,7 @@ const DesktopActionButton = forwardRef(({ item, ...triggerProps }, ref) => {
         {item.shortLabel || item.label}
       </span>
       {badge ? (
-        <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-black text-white">
+        <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-black text-white">
           {badge}
         </span>
       ) : null}
@@ -86,7 +86,7 @@ const DrawerItem = ({ item, onClose }) => {
         ) : null}
       </span>
       {badge ? (
-        <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[11px] font-black text-white">
+        <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-rose-600 px-1.5 text-[11px] font-black text-white">
           {badge}
         </span>
       ) : (

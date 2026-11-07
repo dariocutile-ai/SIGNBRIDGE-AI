@@ -267,7 +267,7 @@ const DashboardPanel = ({ onClose }) => {
         return (
           <Card title="Actividad reciente" icon={Clock}>
             {recentRows.length === 0 ? <EmptyChart text="Aún no hay actividad. Cada predicción aparecerá aquí." /> : (
-              <ol className="max-h-64 space-y-2 overflow-y-auto pr-1">
+              <ol tabIndex={0} aria-label="Actividad reciente, lista desplazable" className="max-h-64 space-y-2 overflow-y-auto pr-1">
                 {[...recentRows].reverse().slice(0, 8).map((row, index) => {
                   const confidence = Math.round(Number(row.confidence ?? row.probability ?? 0) * 100);
                   const dot = confidence >= 85 ? 'bg-emerald-400' : confidence >= 60 ? 'bg-amber-300' : 'bg-rose-400';

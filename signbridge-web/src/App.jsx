@@ -590,13 +590,13 @@ const App = () => {
               />
               </Suspense>
               </div>
-              {!isDesktopLayout && (
-                <div id="drawer-panel-avatar" role="tabpanel" aria-labelledby="drawer-tab-avatar" className={drawerTab === 'avatar' ? 'min-h-0 flex-1 overflow-y-auto' : 'hidden'}>
+              <div id="drawer-panel-avatar" role="tabpanel" aria-labelledby="drawer-tab-avatar" className={drawerTab === 'avatar' && !isDesktopLayout ? 'min-h-0 flex-1 overflow-y-auto' : 'hidden'}>
+                {!isDesktopLayout && (
                   <Suspense fallback={null}>
                     <AvatarPanel appLanguage={appLanguage} compact />
                   </Suspense>
-                </div>
-              )}
+                )}
+              </div>
             </motion.aside>
           </motion.div>
         )}

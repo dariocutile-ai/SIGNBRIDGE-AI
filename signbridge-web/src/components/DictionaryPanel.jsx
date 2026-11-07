@@ -140,7 +140,7 @@ const DictionaryPanel = ({ onClose, onCaptureSign }) => {
           <button
             key={category}
             onClick={() => setSelectedCategory(category)}
-            className={`whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-black ${selectedCategory === category ? 'border-purple-400 bg-purple-500 text-white' : 'border-white/10 bg-white/[0.03] text-slate-300'}`}
+            className={`whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-black ${selectedCategory === category ? 'border-purple-500 bg-purple-600 text-white' : 'border-white/10 bg-white/[0.03] text-slate-300'}`}
           >
             {category}
           </button>
@@ -237,7 +237,7 @@ const DictionaryPanel = ({ onClose, onCaptureSign }) => {
                 {practiceResult === 'correct' ? 'Correcto.' : `Era ${practiceItem.word}. Intenta otra vez.`}
               </p>
             )}
-            <button onClick={checkPractice} className="w-full rounded-xl bg-purple-500 px-4 py-3 font-black text-white">Comprobar</button>
+            <button onClick={checkPractice} className="w-full rounded-xl bg-purple-600 px-4 py-3 font-black text-white">Comprobar</button>
           </motion.section>
         </motion.div>
       )}

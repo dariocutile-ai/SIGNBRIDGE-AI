@@ -22,3 +22,4 @@
 - Diálogos accesibles unificados con Radix (Ajustes, Glosario, Perfil, Estadísticas), selector de tema en Ajustes, tutorial guiado que resalta elementos reales (reemplaza al asistente anterior) y carga diferida de los gráficos.
 - Backend: `api_server.py` dividido en `backend/core/runtime.py`, `backend/api/schemas.py` y 10 routers por dominio (43 rutas verificadas por AST), roles viewer/operator/admin, bitácora de auditoría (`GET /api/audit`) y migraciones SQLite versionadas, con pruebas.
 - Frontend: el rol del operador (Solo lectura / Operador / Administrador) se muestra en el perfil; Entrenar, Reset, borrar secuencias y borrar memoria del chat se deshabilitan sin rol de administrador, y el panel de Estadísticas incluye un widget de auditoría solo para administradores.
+- Accesibilidad: auditoría axe-core con 0 violaciones en ambos temas (acceso, modos, diálogos, cajón y tutorial); botón flotante de chat reubicado en tablet.
