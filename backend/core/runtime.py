@@ -321,6 +321,7 @@ def require_operator_token(
     raise HTTPException(status_code=401, detail="Token de operador invalido o expirado.")
 
 from backend.security.roles import load_operator_roles, role_allows  # noqa: E402
+from backend.services.training_jobs import TrainingJobManager  # noqa: E402
 
 OPERATOR_ROLES = load_operator_roles(os.getenv("SIGNBRIDGE_OPERATOR_ROLES"), OPERATOR_HASHES.keys())
 
@@ -360,6 +361,22 @@ def require_role(minimum: str):
         return operator
 
     return dependency
+
+
+def _after_training_success() -> dict:
+    """Recarga el modelo y devuelve solo el resumen de métricas (no la matriz de confusión completa)."""
+    predictor.reload()
+    info = read_model_info()
+    keys = ("processed_samples", "classes", "accuracy_percent", "evaluation_status", "evaluation_method")
+    return {key: info.get(key) for key in keys}
+
+
+training_jobs = TrainingJobManager(
+    train=lambda algorithm: model_manager.train_model(algorithm=algorithm),
+    after_success=_after_training_success,
+    record_run=sqlite_store.record_training_run,
+    logger=logger,
+)
 
 
 def get_cors_origins() -> list[str]:

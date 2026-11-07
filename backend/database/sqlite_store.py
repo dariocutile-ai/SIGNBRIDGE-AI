@@ -149,6 +149,37 @@ class SQLiteStore:
             rows = conn.execute(query, params).fetchall()
         return [dict(row) for row in rows]
 
+    # ------------------------------------------------------------------ historial de entrenamientos
+    def record_training_run(self, run: dict[str, Any]) -> None:
+        metrics = run.get("metrics") or {}
+        classes = metrics.get("classes")
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO training_runs
+                    (id, algorithm, status, requested_by, created_at, started_at, finished_at, duration_s,
+                     samples, classes, accuracy, evaluation_status, evaluation_method, message)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    run["id"], run["algorithm"], run["status"], run.get("requested_by"), run["created_at"],
+                    run.get("started_at"), run.get("finished_at"), run.get("duration_s"),
+                    metrics.get("processed_samples"),
+                    len(classes) if isinstance(classes, list) else metrics.get("class_count"),
+                    metrics.get("accuracy_percent"),
+                    metrics.get("evaluation_status"), metrics.get("evaluation_method"),
+                    (run.get("message") or "")[:300],
+                ),
+            )
+
+    def list_training_runs(self, limit: int = 30) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 200))
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM training_runs ORDER BY created_at DESC LIMIT ?", (limit,)
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     # ------------------------------------------------------------------ clips del avatar
     _CLIP_COLUMNS = (
         "id, gloss, label, status, duration, fps, frames, payload, signer_code, "

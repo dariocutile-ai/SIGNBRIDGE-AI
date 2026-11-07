@@ -10,6 +10,7 @@ export const WIDGETS = [
   { id: 'timeline', label: 'Confianza en el tiempo', span: 'lg:col-span-7' },
   { id: 'activity', label: 'Actividad reciente', span: 'lg:col-span-5' },
   { id: 'table', label: 'Tabla de predicciones', span: 'lg:col-span-12' },
+  { id: 'training', label: 'Historial de entrenamientos', span: 'lg:col-span-12' },
   { id: 'ai', label: 'Proveedores de IA', span: 'lg:col-span-12' },
   { id: 'audit', label: 'Auditoría (solo administradores)', span: 'lg:col-span-12', adminOnly: true },
 ];

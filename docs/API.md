@@ -42,3 +42,16 @@ Las capturas usan `development` por defecto para conservar compatibilidad. Asign
 ## WebSocket
 
 Al abrir el WebSocket, el cliente ofrece los subprotocolos `signbridge.jwt` y el JWT. El servidor valida antes de aceptar la conexión y elige el primer subprotocolo como respuesta. La compatibilidad de token en query se conserva temporalmente para clientes existentes; los nuevos clientes deben usar el subprotocolo.
+
+## Entrenamiento en segundo plano y avatar
+
+| Método y ruta | Rol mínimo | Descripción |
+|---|---|---|
+| `POST /api/train/jobs?algorithm=` | admin | Encola un entrenamiento (202). Responde 409 si ya hay uno en curso y 422 si el algoritmo no existe |
+| `GET /api/train/jobs` | cualquiera | Trabajos recientes y el activo (estado en vivo, solo mientras el servidor está activo) |
+| `GET /api/train/jobs/{id}` | cualquiera | Estado de un trabajo (`queued`, `running`, `succeeded`, `failed`) |
+| `GET /api/train/runs?limit=` | cualquiera | Historial permanente de entrenamientos (`training_runs`) para comparar versiones |
+| `GET/POST /api/avatar/clips`, `POST …/{id}/validate`, `DELETE …/{id}` | ver `docs/AVATAR.md` | Biblioteca de señas del avatar |
+| `GET /api/audit` | admin | Bitácora de auditoría |
+
+`POST /api/train` (síncrono) se mantiene por compatibilidad.

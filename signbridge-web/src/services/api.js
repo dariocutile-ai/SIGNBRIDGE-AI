@@ -219,6 +219,26 @@ export const apiService = {
 
   trainModel: async (algorithm) => apiService.train(algorithm),
 
+  startTrainingJob: async (algorithm) => {
+    const res = await fetchWithTimeout(`${API_URL}/train/jobs?algorithm=${encodeURIComponent(algorithm)}`, { method: 'POST', headers: getAuthHeaders(false) });
+    return parseJson(res, 'No se pudo iniciar el entrenamiento.');
+  },
+
+  getTrainingJob: async (id) => {
+    const res = await fetchWithTimeout(`${API_URL}/train/jobs/${encodeURIComponent(id)}`, { headers: getAuthHeaders(false) });
+    return parseJson(res, 'No se pudo consultar el entrenamiento.');
+  },
+
+  getTrainingJobs: async () => {
+    const res = await fetchWithTimeout(`${API_URL}/train/jobs`, { headers: getAuthHeaders(false) });
+    return parseJson(res, 'No se pudo consultar los entrenamientos.');
+  },
+
+  getTrainingRuns: async (limit = 30) => {
+    const res = await fetchWithTimeout(`${API_URL}/train/runs?limit=${encodeURIComponent(limit)}`, { headers: getAuthHeaders(false) });
+    return parseJson(res, 'No se pudo leer el historial de entrenamientos.');
+  },
+
   resetData: async () => {
     const res = await fetchWithTimeout(`${API_URL}/reset`, {
       method: 'DELETE',

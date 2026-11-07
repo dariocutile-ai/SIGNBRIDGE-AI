@@ -91,7 +91,7 @@ const DashboardPanel = ({ onClose }) => {
   const { open, requestClose } = useClosableModal(onClose);
 
   const {
-    stats, modelStats, aiStatus, system, auditEntries, loading, refreshing, error, updatedAt, refetch,
+    stats, modelStats, aiStatus, system, auditEntries, trainingRuns, activeTraining, loading, refreshing, error, updatedAt, refetch,
   } = useDashboardQueries(isAdmin);
 
   // Las métricas del sistema también alimentan al almacén global (indicadores en vivo de otras pantallas).
@@ -255,6 +255,52 @@ const DashboardPanel = ({ onClose }) => {
             <PredictionsTable rows={recentRows} />
           </Card>
         );
+      case 'training': {
+        const verified = [...trainingRuns].reverse().filter((run) => run.status === 'succeeded' && run.evaluation_method && run.accuracy != null);
+        return (
+          <Card title="Historial de entrenamientos" icon={Activity} hint="Cada entrenamiento queda registrado para comparar versiones del modelo. Una precisión sin método de evaluación no se considera verificable.">
+            {activeTraining && (
+              <p role="status" className="mb-3 flex items-center gap-2 rounded-xl border border-sky-400/30 bg-sky-400/10 px-3 py-2 text-sm font-bold text-sky-100">
+                <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+                Entrenando «{activeTraining.algorithm}» en segundo plano
+                {activeTraining.started_at ? ` desde ${String(activeTraining.started_at).slice(11, 19)}` : ' (en cola)'}…
+              </p>
+            )}
+            {trainingRuns.length === 0 ? <EmptyChart text="Aún no hay entrenamientos registrados. Entrena un modelo en el modo Entrenar." /> : (
+              <>
+                <div className="mb-3 flex flex-wrap items-center gap-4">
+                  <div>
+                    <p className="text-[11px] font-black uppercase tracking-wide text-slate-400">Precisión verificada</p>
+                    <p className="text-2xl font-black text-white">{verified.length ? `${verified[verified.length - 1].accuracy}%` : 'Sin evaluación'}</p>
+                  </div>
+                  <Sparkline data={verified.map((run) => run.accuracy)} width={160} height={40} color="var(--lake)" ariaLabel="Evolución de la precisión verificada entre entrenamientos" />
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[560px] text-left text-sm">
+                    <caption className="sr-only">Últimos entrenamientos del modelo</caption>
+                    <thead className="text-xs uppercase text-slate-400">
+                      <tr><th scope="col" className="py-2 pr-3">Fecha</th><th scope="col" className="pr-3">Algoritmo</th><th scope="col" className="pr-3">Estado</th><th scope="col" className="pr-3">Muestras</th><th scope="col" className="pr-3">Clases</th><th scope="col" className="pr-3">Precisión</th><th scope="col">Duración</th></tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/5">
+                      {trainingRuns.map((run) => (
+                        <tr key={run.id} className="text-slate-300">
+                          <td className="py-2 pr-3 text-xs">{String(run.created_at).replace('T', ' ').slice(0, 16)}</td>
+                          <td className="pr-3 font-bold text-white">{run.algorithm}</td>
+                          <td className={`pr-3 font-bold ${run.status === 'succeeded' ? 'text-emerald-300' : 'text-rose-300'}`}>{run.status === 'succeeded' ? 'correcto' : 'falló'}</td>
+                          <td className="pr-3">{run.samples ?? '--'}</td>
+                          <td className="pr-3">{run.classes ?? '--'}</td>
+                          <td className="pr-3">{run.accuracy != null ? (run.evaluation_method ? `${run.accuracy}%` : `${run.accuracy}% (sin evaluar)`) : '--'}</td>
+                          <td>{run.duration_s != null ? `${run.duration_s} s` : '--'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </Card>
+        );
+      }
       case 'ai':
         return (
           <Card title="Proveedores de IA" icon={Brain} hint="Las claves se leen solo en el servidor. Sin claves, el chat usa reglas locales.">

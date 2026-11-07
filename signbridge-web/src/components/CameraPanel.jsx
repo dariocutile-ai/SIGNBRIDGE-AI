@@ -6,6 +6,8 @@ import confetti from 'canvas-confetti';
 
 import { apiService } from '../services/api';
 import { avatarBus } from '../avatar/avatarBus';
+import { queryClient } from '../api/queryClient';
+import { runTrainingJob } from '../api/trainingJob';
 import { utils } from '../utils/helpers';
 
 // ── Subcomponentes extraídos ──────────────────────────────────
@@ -924,14 +926,25 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, scriptsError, o
   const handleTrainModel = async () => {
     setMode('IDLE');
     setPrediction("Entrenando...");
-    showToast(`Entrenando modelo ${modelAlgorithm}...`, "info");
+    // El entrenamiento corre en segundo plano en el servidor: la app sigue respondiendo y el aviso se actualiza.
+    const toastId = toast.loading(`Entrenando modelo ${modelAlgorithm}… puedes seguir usando la app`);
     try {
-      const data = await apiService.trainModel(modelAlgorithm);
-      showToast(data.message || "Modelo entrenado.", "success");
+      const job = await runTrainingJob(modelAlgorithm, {
+        onUpdate: (update) => {
+          if (update.status === 'running' && update.started_at) {
+            const seconds = Math.max(0, Math.round((Date.now() - Date.parse(update.started_at)) / 1000));
+            toast.loading(`Entrenando ${modelAlgorithm}… ${seconds} s`, { id: toastId });
+          }
+        },
+      });
+      toast.success(job.message || 'Modelo entrenado.', { id: toastId });
       setPrediction("Esperando...");
+      queryClient.invalidateQueries({ queryKey: ['model'] });
+      queryClient.invalidateQueries({ queryKey: ['training'] });
+      queryClient.invalidateQueries({ queryKey: ['stats'] });
     } catch (error) {
       console.error(error);
-      showToast(error?.message || "Error al entrenar.", "error");
+      toast.error(error?.message || 'Error al entrenar.', { id: toastId });
       setPrediction("Error al entrenar");
     }
   };

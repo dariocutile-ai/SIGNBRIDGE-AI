@@ -30,16 +30,24 @@ export const useModelStatusQuery = (enabled = true) => useQuery({
 /** Datos del panel de estadísticas, con actualización automática. */
 export const useDashboardQueries = (isAdmin) => {
   const common = { refetchInterval: DASHBOARD_REFRESH_MS, staleTime: 2_000 };
-  const [session, model, ai, system, audit] = useQueries({
+  const [session, model, ai, system, audit, runs, jobs] = useQueries({
     queries: [
       { queryKey: ['stats', 'session'], queryFn: () => apiService.getSessionStats(), ...common },
       { queryKey: ['stats', 'model'], queryFn: () => apiService.getModelStats(), ...common },
       { queryKey: ['ai', 'status'], queryFn: () => apiService.getAIStatus().catch(() => null), ...common },
       { queryKey: ['system', 'metrics'], queryFn: () => apiService.getSystemMetrics().catch(() => null), ...common },
       { queryKey: ['audit', 20], queryFn: () => apiService.getAuditLog(20), enabled: isAdmin, retry: false, ...common },
+      { queryKey: ['training', 'runs'], queryFn: () => apiService.getTrainingRuns(12), ...common },
+      // Mientras haya un entrenamiento en curso se consulta cada 2 s; si no, con el ritmo normal.
+      {
+        queryKey: ['training', 'jobs'],
+        queryFn: () => apiService.getTrainingJobs(),
+        staleTime: 0,
+        refetchInterval: (query) => (query.state.data?.active ? 2_000 : DASHBOARD_REFRESH_MS),
+      },
     ],
   });
-  const all = [session, model, ai, system];
+  const all = [session, model, ai, system, runs, jobs];
   const loading = session.isPending || model.isPending;
   return {
     stats: session.data ?? null,
@@ -47,6 +55,8 @@ export const useDashboardQueries = (isAdmin) => {
     aiStatus: ai.data ?? null,
     system: system.data ?? null,
     auditEntries: audit.data?.entries ?? null,
+    trainingRuns: runs.data?.runs ?? [],
+    activeTraining: jobs.data?.active ?? null,
     loading,
     refreshing: !loading && all.some((query) => query.isFetching),
     // Solo se informa de error si no hay nada que mostrar; con datos previos se conservan.

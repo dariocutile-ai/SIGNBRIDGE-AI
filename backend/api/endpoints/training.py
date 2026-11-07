@@ -2,8 +2,9 @@
 
 import shutil
 from datetime import UTC, datetime
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from backend.core.runtime import (
     BASE_DIR,
@@ -18,8 +19,13 @@ from backend.core.runtime import (
     model_manager,
     predictor,
     read_model_info,
+    require_operator_token,
     require_role,
+    sqlite_store,
+    training_jobs,
 )
+from backend.services.training_jobs import TrainingBusyError
+from model_manager import MODEL_REGISTRY
 
 router = APIRouter()
 
@@ -44,6 +50,38 @@ def train_model(request: Request, algorithm: str = "random_forest", operator: st
     except Exception as exc:
         logger.exception("Training failed unexpectedly. algorithm=%s", algorithm)
         raise HTTPException(status_code=500, detail="No se pudo completar el entrenamiento.") from exc
+
+
+@router.post("/api/train/jobs", status_code=202)
+@limiter.limit("10/hour")
+def start_training_job(request: Request, algorithm: str = "random_forest", operator: str = Depends(require_role("admin"))):
+    """Encola un entrenamiento en segundo plano; consulta el avance en GET /api/train/jobs/{id}."""
+    if algorithm not in MODEL_REGISTRY:
+        raise HTTPException(status_code=422, detail=f"Algoritmo no válido. Opciones: {', '.join(sorted(MODEL_REGISTRY))}.")
+    audit(request, operator, "train_model_job", "requested", algorithm=algorithm)
+    try:
+        return training_jobs.submit(algorithm, operator)
+    except TrainingBusyError as busy:
+        raise HTTPException(status_code=409, detail="Ya hay un entrenamiento en curso. Espera a que termine.") from busy
+
+
+@router.get("/api/train/jobs")
+def list_training_jobs(_: str = Depends(require_operator_token)):
+    return {"jobs": training_jobs.list(), "active": training_jobs.active()}
+
+
+@router.get("/api/train/jobs/{job_id}")
+def get_training_job(job_id: UUID, _: str = Depends(require_operator_token)):
+    job = training_jobs.get(str(job_id))
+    if not job:
+        raise HTTPException(status_code=404, detail="No existe ese entrenamiento (el estado en vivo solo se conserva mientras el servidor está activo).")
+    return job
+
+
+@router.get("/api/train/runs")
+def list_training_runs(limit: int = Query(default=30, ge=1, le=200), _: str = Depends(require_operator_token)):
+    """Historial permanente de entrenamientos (para comparar versiones del modelo)."""
+    return {"runs": sqlite_store.list_training_runs(limit)}
 
 
 @router.delete("/reset")
