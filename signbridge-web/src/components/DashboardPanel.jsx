@@ -1,9 +1,9 @@
-﻿import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+﻿import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import {
   Activity, AlertTriangle, ArrowDown, ArrowUp, BarChart3, Brain, CheckCircle2, Clock, Eye, EyeOff,
   Gauge, Info, RefreshCw, RotateCcw, SlidersHorizontal, Target, Trophy, Zap,
 } from 'lucide-react';
-import { apiService } from '../services/api';
+import { DASHBOARD_REFRESH_MS, useDashboardQueries } from '../api/queries';
 import { useAppStore } from '../store/appStore';
 import { roleAllows } from '../utils/roles';
 import Modal from '../ui/Modal';
@@ -25,7 +25,6 @@ const SignsBar = lazy(() => import('../dashboard/charts').then((m) => ({ default
 const SignsPie = lazy(() => import('../dashboard/charts').then((m) => ({ default: m.SignsPie })));
 const ConfidenceLine = lazy(() => import('../dashboard/charts').then((m) => ({ default: m.ConfidenceLine })));
 const ChartFallback = () => <Skeleton className="h-full w-full" />;
-const REFRESH_MS = 8000;
 
 const ALERT_STYLES = {
   bad: { box: 'border-rose-400/30 bg-rose-400/10', icon: AlertTriangle, tone: 'text-rose-300' },
@@ -87,50 +86,16 @@ const DashboardPanel = ({ onClose }) => {
   const cameraTelemetry = useAppStore((state) => state.cameraTelemetry);
   const operatorRole = useAppStore((state) => state.operatorRole);
   const isAdmin = operatorRole != null && roleAllows(operatorRole, 'admin');
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState('');
-  const [stats, setStats] = useState(null);
-  const [modelStats, setModelStats] = useState(null);
-  const [aiStatus, setAiStatus] = useState(null);
-  const [auditEntries, setAuditEntries] = useState(null);
   const [customizing, setCustomizing] = useState(false);
-  const [updatedAt, setUpdatedAt] = useState(null);
   const { layout, toggle, move, reset } = useDashboardLayout();
-
   const { open, requestClose } = useClosableModal(onClose);
 
-  const load = useCallback(async ({ silent = false } = {}) => {
-    if (silent) setRefreshing(true); else setLoading(true);
-    try {
-      const [session, model, ai, system, audit] = await Promise.all([
-        apiService.getSessionStats(),
-        apiService.getModelStats(),
-        apiService.getAIStatus().catch(() => null),
-        apiService.getSystemMetrics().catch(() => null),
-        isAdmin ? apiService.getAuditLog(20).catch(() => null) : Promise.resolve(null),
-      ]);
-      setAuditEntries(audit?.entries ?? null);
-      setStats(session);
-      setModelStats(model);
-      setAiStatus(ai);
-      if (system) setSystemMetrics(system);
-      setError('');
-      setUpdatedAt(new Date());
-    } catch (err) {
-      // Si ya había datos, se conservan; solo se muestra error cuando no hay nada que enseñar.
-      setError((previous) => previous || err.message || 'No se pudo cargar el dashboard.');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [setSystemMetrics, isAdmin]);
+  const {
+    stats, modelStats, aiStatus, system, auditEntries, loading, refreshing, error, updatedAt, refetch,
+  } = useDashboardQueries(isAdmin);
 
-  useEffect(() => {
-    load();
-    const timer = window.setInterval(() => { if (!document.hidden) load({ silent: true }); }, REFRESH_MS);
-    return () => window.clearInterval(timer);
-  }, [load]);
+  // Las métricas del sistema también alimentan al almacén global (indicadores en vivo de otras pantallas).
+  useEffect(() => { if (system) setSystemMetrics(system); }, [system, setSystemMetrics]);
 
   const signsChartData = useMemo(
     () => Object.entries(stats?.signs_detected || {}).map(([sign, count]) => ({ sign, count })),
@@ -354,7 +319,7 @@ const DashboardPanel = ({ onClose }) => {
       actions={(
         <>
           <Tip label="Actualizar ahora">
-            <button type="button" onClick={() => load({ silent: true })} aria-label="Actualizar estadísticas" className="icon-button control-button text-slate-300 hover:text-white">
+            <button type="button" onClick={() => refetch()} aria-label="Actualizar estadísticas" className="icon-button control-button text-slate-300 hover:text-white">
               <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
             </button>
           </Tip>
@@ -372,7 +337,7 @@ const DashboardPanel = ({ onClose }) => {
         <div className="rounded-2xl border border-amber-500/25 bg-amber-500/10 p-5 text-amber-100" role="alert">
           <div className="flex items-center gap-2 font-black"><AlertTriangle className="h-5 w-5" aria-hidden="true" /> Dashboard sin conexión</div>
           <p className="mt-2 text-sm text-amber-100/80">{error} Inicia el servidor Python para ver datos en tiempo real.</p>
-          <button type="button" onClick={() => { setError(''); load(); }} className="btn-secondary mt-3 !flex-row px-4">Reintentar</button>
+          <button type="button" onClick={() => refetch()} className="btn-secondary mt-3 !flex-row px-4">Reintentar</button>
         </div>
       )}
 
@@ -383,7 +348,7 @@ const DashboardPanel = ({ onClose }) => {
             <StatusPill tone={modelAvailable ? (modelVerified ? 'good' : 'warn') : 'bad'} label="Modelo" value={modelAvailable ? (modelVerified ? 'evaluado' : 'sin evaluar') : 'sin modelo'} />
             <StatusPill tone={cameraTelemetry?.active ? 'good' : 'idle'} live={Boolean(cameraTelemetry?.active)} label="Cámara" value={cameraTelemetry?.active ? 'activa' : 'apagada'} />
             <StatusPill tone={configuredProviders > 0 ? 'good' : 'idle'} label="IA externa" value={configuredProviders > 0 ? `${configuredProviders} activa(s)` : 'local'} />
-            {updatedAt && <span className="ml-auto text-xs text-slate-400">Actualizado {updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })} · cada {REFRESH_MS / 1000} s</span>}
+            {updatedAt && <span className="ml-auto text-xs text-slate-400">Actualizado {updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })} · cada {DASHBOARD_REFRESH_MS / 1000} s</span>}
           </div>
 
           {customizing && (

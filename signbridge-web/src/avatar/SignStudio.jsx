@@ -5,7 +5,7 @@ import { useClosableModal } from '../ui/useClosableModal';
 import StatusPill from '../ui/StatusPill';
 import AvatarViewer3D from './AvatarViewer3D';
 import { compileClip } from './clipPlayer';
-import { useClipStore } from './clipStore';
+import { useAvatarClipMutations, useAvatarClipsQuery } from '../api/queries';
 import { analyzeKeys, buildClipRequest, normalizeGloss, trimKeys } from './recording';
 import { useSignRecorder } from './useSignRecorder';
 import { useAppStore, useCanAdminister } from '../store/appStore';
@@ -27,9 +27,10 @@ const SignStudio = ({ onClose }) => {
   const canRecord = roleAllows(role, 'operator');
   const canAdmin = useCanAdminister();
 
-  const clips = useClipStore((state) => state.clips);
-  const libraryError = useClipStore((state) => state.error);
-  const { load, save, validate, remove } = useClipStore.getState();
+  const clipsQuery = useAvatarClipsQuery();
+  const clips = clipsQuery.data ?? [];
+  const libraryError = clipsQuery.error?.message || '';
+  const mutations = useAvatarClipMutations();
 
   const [swap, setSwap] = useState(false);
   const recorder = useSignRecorder({ swapSides: swap });
@@ -40,8 +41,6 @@ const SignStudio = ({ onClose }) => {
   const [message, setMessage] = useState({ type: '', text: '' });
   const [validating, setValidating] = useState({ id: null, name: '' });
   const [deletingId, setDeletingId] = useState(null);
-
-  useEffect(() => { load(); }, [load]);
 
   const reviewKeys = recorder.result?.keys;
   useEffect(() => {
@@ -70,7 +69,7 @@ const SignStudio = ({ onClose }) => {
     setMessage({ type: '', text: '' });
     setSaving(true);
     try {
-      await save(buildClipRequest({ gloss: form.gloss, label: form.label, keys: trimmed, signerCode: form.signer, consent: form.consent }));
+      await mutations.save.mutateAsync(buildClipRequest({ gloss: form.gloss, label: form.label, keys: trimmed, signerCode: form.signer, consent: form.consent }));
       setMessage({ type: 'ok', text: `«${glossName}» guardada como borrador. Una persona que firme LSBO debe validarla antes de darla por correcta.` });
       recorder.cancel();
       setForm((previous) => ({ ...previous, gloss: '', label: '' }));
@@ -230,7 +229,7 @@ const SignStudio = ({ onClose }) => {
                     className="mt-3 flex flex-wrap items-end gap-2"
                     onSubmit={(event) => {
                       event.preventDefault();
-                      runAdmin(() => validate(clip.id, validating.name.trim(), null), `«${clip.gloss}» validada.`).then(() => setValidating({ id: null, name: '' }));
+                      runAdmin(() => mutations.validate.mutateAsync({ id: clip.id, name: validating.name.trim(), note: null }), `«${clip.gloss}» validada.`).then(() => setValidating({ id: null, name: '' }));
                     }}
                   >
                     <div className="min-w-[14rem] flex-1">
@@ -246,7 +245,7 @@ const SignStudio = ({ onClose }) => {
                 {deletingId === clip.id && (
                   <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-rose-100" role="alert">
                     <span>¿Eliminar «{clip.gloss}»? No se puede deshacer.</span>
-                    <button type="button" onClick={() => runAdmin(() => remove(clip.id), `«${clip.gloss}» eliminada.`).then(() => setDeletingId(null))} className="btn-primary btn-danger !min-h-0 px-3 py-1.5 text-xs">Sí, eliminar</button>
+                    <button type="button" onClick={() => runAdmin(() => mutations.remove.mutateAsync(clip.id), `«${clip.gloss}» eliminada.`).then(() => setDeletingId(null))} className="btn-primary btn-danger !min-h-0 px-3 py-1.5 text-xs">Sí, eliminar</button>
                     <button type="button" onClick={() => setDeletingId(null)} className="btn-quiet-danger">Cancelar</button>
                   </div>
                 )}

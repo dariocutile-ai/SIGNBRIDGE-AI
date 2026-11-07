@@ -17,6 +17,7 @@ import { useIdleMode } from './hooks/useIdleMode';
 import { useMediaPipeScripts } from './hooks/useMediaPipeScripts';
 import { useMediaQuery } from './hooks/useMediaQuery';
 import { useThemeStore } from './store/themeStore';
+import { queryClient } from './api/queryClient';
 import { Toaster, toast } from 'sonner';
 import AppShell from './components/layout/AppShell';
 import MainWorkspace from './components/layout/MainWorkspace';
@@ -175,6 +176,7 @@ const App = () => {
   };
 
   const handleLogout = () => {
+    queryClient.clear(); // no dejar datos del operador anterior en memoria
     endAuthSession();
     setShowProfile(false);
   };

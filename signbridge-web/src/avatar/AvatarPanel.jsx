@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import { BadgeCheck, Clapperboard, Info, RotateCcw, Square } from 'lucide-react';
 import AvatarViewer3D from './AvatarViewer3D';
 import { useAvatarStore } from './avatarStore';
-import { useClipStore } from './clipStore';
+import { useAvatarClipsQuery } from '../api/queries';
 import { AVAILABLE_GLOSSES, CLIP_LIBRARY, CLIP_META, textToGlosses } from './clips';
 
 const SignStudio = lazy(() => import('./SignStudio'));
@@ -17,7 +17,8 @@ const AvatarPanel = ({ appLanguage = 'es', compact = false }) => {
   const [speed, setSpeed] = useState(1);
   const [showNote, setShowNote] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
-  const clipVersion = useClipStore((state) => state.version);
+  // La consulta registra las señas en la biblioteca viva; su marca de tiempo avisa de que cambió.
+  const clipVersion = useAvatarClipsQuery().dataUpdatedAt;
   const utterance = useAvatarStore((state) => state.utterance);
   const en = appLanguage === 'en';
 
@@ -30,9 +31,6 @@ const AvatarPanel = ({ appLanguage = 'es', compact = false }) => {
     setLastGlosses(glosses);
     setPlayRequest({ id: `${Date.now()}-${Math.random()}`, glosses });
   }, []);
-
-  // Señas grabadas y guardadas en el servidor (reemplazan a los borradores predefinidos).
-  useEffect(() => { useClipStore.getState().load(); }, []);
 
   useEffect(() => {
     if (!utterance) return;

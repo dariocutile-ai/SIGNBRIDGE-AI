@@ -1,0 +1,81 @@
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiService } from '../services/api';
+import { registerClips } from '../avatar/clips';
+
+export const DASHBOARD_REFRESH_MS = 8_000;
+
+// ------------------------------------------------------------------ estado del servicio
+/** ¿Responde la API? Online: cada 5 s; sin conexión: reintenta cada 3 s. */
+export const useApiHealthQuery = (enabled = true) => useQuery({
+  queryKey: ['health'],
+  queryFn: () => apiService.checkStatus(),
+  enabled,
+  retry: false,
+  staleTime: 0,
+  refetchInterval: (query) => (query.state.data ? 5_000 : 3_000),
+  refetchIntervalInBackground: true,
+});
+
+/** Estado del modelo (solo mientras la API responde). */
+export const useModelStatusQuery = (enabled = true) => useQuery({
+  queryKey: ['model', 'status'],
+  queryFn: () => apiService.getModelStatus(),
+  enabled,
+  retry: false,
+  staleTime: 0,
+  refetchInterval: 5_000,
+});
+
+// ------------------------------------------------------------------ dashboard
+/** Datos del panel de estadísticas, con actualización automática. */
+export const useDashboardQueries = (isAdmin) => {
+  const common = { refetchInterval: DASHBOARD_REFRESH_MS, staleTime: 2_000 };
+  const [session, model, ai, system, audit] = useQueries({
+    queries: [
+      { queryKey: ['stats', 'session'], queryFn: () => apiService.getSessionStats(), ...common },
+      { queryKey: ['stats', 'model'], queryFn: () => apiService.getModelStats(), ...common },
+      { queryKey: ['ai', 'status'], queryFn: () => apiService.getAIStatus().catch(() => null), ...common },
+      { queryKey: ['system', 'metrics'], queryFn: () => apiService.getSystemMetrics().catch(() => null), ...common },
+      { queryKey: ['audit', 20], queryFn: () => apiService.getAuditLog(20), enabled: isAdmin, retry: false, ...common },
+    ],
+  });
+  const all = [session, model, ai, system];
+  const loading = session.isPending || model.isPending;
+  return {
+    stats: session.data ?? null,
+    modelStats: model.data ?? null,
+    aiStatus: ai.data ?? null,
+    system: system.data ?? null,
+    auditEntries: audit.data?.entries ?? null,
+    loading,
+    refreshing: !loading && all.some((query) => query.isFetching),
+    // Solo se informa de error si no hay nada que mostrar; con datos previos se conservan.
+    error: !session.data && session.isError ? (session.error?.message || 'No se pudo cargar el dashboard.') : '',
+    updatedAt: session.dataUpdatedAt ? new Date(session.dataUpdatedAt) : null,
+    refetch: () => Promise.all(all.map((query) => query.refetch())),
+  };
+};
+
+// ------------------------------------------------------------------ señas del avatar
+export const AVATAR_CLIPS_KEY = ['avatar', 'clips'];
+
+/** Señas guardadas. Al llegar, se registran en la biblioteca viva que usa el reproductor. */
+export const useAvatarClipsQuery = () => useQuery({
+  queryKey: AVATAR_CLIPS_KEY,
+  queryFn: async () => {
+    const { clips } = await apiService.getAvatarClips();
+    registerClips(clips);
+    return clips;
+  },
+  staleTime: 30_000,
+});
+
+export const useAvatarClipMutations = () => {
+  const client = useQueryClient();
+  const refresh = () => client.invalidateQueries({ queryKey: AVATAR_CLIPS_KEY });
+  return {
+    save: useMutation({ mutationFn: (request) => apiService.createAvatarClip(request), onSuccess: refresh }),
+    validate: useMutation({ mutationFn: ({ id, name, note }) => apiService.validateAvatarClip(id, name, note), onSuccess: refresh }),
+    remove: useMutation({ mutationFn: (id) => apiService.deleteAvatarClip(id), onSuccess: refresh }),
+  };
+};
