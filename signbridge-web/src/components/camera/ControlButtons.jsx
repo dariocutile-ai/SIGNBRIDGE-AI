@@ -3,6 +3,8 @@
 // Jerarquía: 1 acción principal (reconocer), 3 secundarias, 1 destructiva discreta.
 // ============================================================
 import { Activity, Camera, Cpu, GraduationCap, Play, Square, Trash2 } from 'lucide-react';
+import { useCanAdminister } from '../../store/appStore';
+import { ADMIN_ONLY_HINT } from '../../utils/roles';
 
 const ControlButtons = ({
   isLocked,
@@ -18,6 +20,8 @@ const ControlButtons = ({
   togglePredictMode,
   toggleAcademyMode,
 }) => {
+  const canAdmin = useCanAdminister();
+
   if (isLocked || kioskMode) return null;
 
   const busy = mode === 'CAPTURING';
@@ -66,7 +70,8 @@ const ControlButtons = ({
         <button
           type="button"
           onClick={handleTrainModel}
-          disabled={busy || !apiStatus || academy}
+          disabled={busy || !apiStatus || academy || !canAdmin}
+          title={canAdmin ? undefined : ADMIN_ONLY_HINT}
           className="btn-secondary"
         >
           <Cpu className="h-4 w-4" aria-hidden="true" />
@@ -87,7 +92,8 @@ const ControlButtons = ({
       <button
         type="button"
         onClick={() => setModal('CONFIRM_RESET')}
-        disabled={busy || !apiStatus || academy}
+        disabled={busy || !apiStatus || academy || !canAdmin}
+        title={canAdmin ? undefined : ADMIN_ONLY_HINT}
         className="btn-quiet-danger"
       >
         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />

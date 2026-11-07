@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { roleAllows } from '../utils/roles';
 
 export const DEFAULT_SETTINGS = {
   confidence_threshold: 70,
@@ -38,6 +39,8 @@ export const useAppStore = create(
         mode: 'IDLE',
         sampleCount: 0,
       },
+      operatorRole: null, // 'viewer' | 'operator' | 'admin' | null (aún sin cargar)
+      setOperatorRole: (operatorRole) => set({ operatorRole }),
       setSettings: (settings) => set({ settings: { ...get().settings, ...settings } }),
       replaceSettings: (settings) => set({ settings: { ...DEFAULT_SETTINGS, ...settings } }),
       setApiStatus: (apiStatus) => set({ apiStatus }),
@@ -52,3 +55,6 @@ export const useAppStore = create(
   ),
 );
 
+
+/** ¿Puede el operador actual ejecutar acciones de administración? (true si el rol aún no se conoce) */
+export const useCanAdminister = () => useAppStore((state) => roleAllows(state.operatorRole, 'admin'));

@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { apiService } from '../services/api';
 import { useAppStore } from '../store/appStore';
+import { roleAllows } from '../utils/roles';
 import Modal from '../ui/Modal';
 import { useClosableModal } from '../ui/useClosableModal';
 import SpotlightCard from '../ui/SpotlightCard';
@@ -84,12 +85,15 @@ const DashboardPanel = ({ onClose }) => {
   const systemMetrics = useAppStore((state) => state.systemMetrics);
   const setSystemMetrics = useAppStore((state) => state.setSystemMetrics);
   const cameraTelemetry = useAppStore((state) => state.cameraTelemetry);
+  const operatorRole = useAppStore((state) => state.operatorRole);
+  const isAdmin = operatorRole != null && roleAllows(operatorRole, 'admin');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [stats, setStats] = useState(null);
   const [modelStats, setModelStats] = useState(null);
   const [aiStatus, setAiStatus] = useState(null);
+  const [auditEntries, setAuditEntries] = useState(null);
   const [customizing, setCustomizing] = useState(false);
   const [updatedAt, setUpdatedAt] = useState(null);
   const { layout, toggle, move, reset } = useDashboardLayout();
@@ -99,12 +103,14 @@ const DashboardPanel = ({ onClose }) => {
   const load = useCallback(async ({ silent = false } = {}) => {
     if (silent) setRefreshing(true); else setLoading(true);
     try {
-      const [session, model, ai, system] = await Promise.all([
+      const [session, model, ai, system, audit] = await Promise.all([
         apiService.getSessionStats(),
         apiService.getModelStats(),
         apiService.getAIStatus().catch(() => null),
         apiService.getSystemMetrics().catch(() => null),
+        isAdmin ? apiService.getAuditLog(20).catch(() => null) : Promise.resolve(null),
       ]);
+      setAuditEntries(audit?.entries ?? null);
       setStats(session);
       setModelStats(model);
       setAiStatus(ai);
@@ -118,7 +124,7 @@ const DashboardPanel = ({ onClose }) => {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [setSystemMetrics]);
+  }, [setSystemMetrics, isAdmin]);
 
   useEffect(() => {
     load();
@@ -301,13 +307,42 @@ const DashboardPanel = ({ onClose }) => {
             </div>
           </Card>
         );
+      case 'audit':
+        return (
+          <Card title="Auditoría" icon={Info} hint="Inicios de sesión, accesos denegados y acciones administrativas. Nunca incluye contraseñas.">
+            {!auditEntries || auditEntries.length === 0 ? <EmptyChart text="Aún no hay eventos registrados." /> : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[520px] text-left text-sm">
+                  <caption className="sr-only">Últimos eventos de auditoría</caption>
+                  <thead className="text-xs uppercase text-slate-400">
+                    <tr><th scope="col" className="py-2 pr-3">Fecha</th><th scope="col" className="pr-3">Actor</th><th scope="col" className="pr-3">Acción</th><th scope="col">Resultado</th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/5">
+                    {auditEntries.map((entry) => {
+                      const tone = entry.outcome === 'ok' ? 'text-emerald-300' : entry.outcome === 'requested' ? 'text-amber-200' : 'text-rose-300';
+                      return (
+                        <tr key={entry.id} className="text-slate-300">
+                          <td className="py-2 pr-3 text-xs">{String(entry.created_at).replace('T', ' ').slice(0, 19)}</td>
+                          <td className="pr-3 font-bold text-white">{entry.actor}</td>
+                          <td className="pr-3">{entry.action}</td>
+                          <td className={`font-bold ${tone}`}>{entry.outcome}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        );
       default:
         return null;
     }
   };
 
-  const visible = layout.order.filter((id) => !layout.hidden.includes(id));
   const widgetById = Object.fromEntries(WIDGETS.map((widget) => [widget.id, widget]));
+  const allowedOrder = layout.order.filter((id) => !widgetById[id]?.adminOnly || isAdmin);
+  const visible = allowedOrder.filter((id) => !layout.hidden.includes(id));
 
   return (
     <Modal
@@ -358,7 +393,7 @@ const DashboardPanel = ({ onClose }) => {
                 <button type="button" onClick={reset} className="inline-flex items-center gap-1 text-xs font-bold text-slate-300 hover:text-white"><RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> Restablecer</button>
               </div>
               <ul className="grid gap-2 sm:grid-cols-2">
-                {layout.order.map((id, index) => {
+                {allowedOrder.map((id, index) => {
                   const hidden = layout.hidden.includes(id);
                   return (
                     <li key={id} className="flex items-center gap-2 rounded-xl border border-white/10 bg-slate-950/40 px-3 py-2">
@@ -367,7 +402,7 @@ const DashboardPanel = ({ onClose }) => {
                       </button>
                       <span className={`min-w-0 flex-1 truncate text-sm font-bold ${hidden ? 'text-slate-500 line-through' : 'text-white'}`}>{widgetById[id].label}</span>
                       <button type="button" onClick={() => move(id, -1)} disabled={index === 0} aria-label={`Subir ${widgetById[id].label}`} className="icon-chip"><ArrowUp className="h-3.5 w-3.5" aria-hidden="true" /></button>
-                      <button type="button" onClick={() => move(id, 1)} disabled={index === layout.order.length - 1} aria-label={`Bajar ${widgetById[id].label}`} className="icon-chip"><ArrowDown className="h-3.5 w-3.5" aria-hidden="true" /></button>
+                      <button type="button" onClick={() => move(id, 1)} disabled={index === allowedOrder.length - 1} aria-label={`Bajar ${widgetById[id].label}`} className="icon-chip"><ArrowDown className="h-3.5 w-3.5" aria-hidden="true" /></button>
                     </li>
                   );
                 })}

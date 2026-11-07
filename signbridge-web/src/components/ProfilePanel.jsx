@@ -1,11 +1,14 @@
 import { CalendarClock, KeyRound, ShieldCheck, UserCircle } from 'lucide-react';
 import Modal from '../ui/Modal';
 import { useClosableModal } from '../ui/useClosableModal';
+import { useAppStore } from '../store/appStore';
+import { ROLE_LABELS } from '../utils/roles';
 
 const ProfilePanel = ({ operator, sessionStartedAt, stats, onClose, onLogout }) => {
   const { open, requestClose } = useClosableModal(onClose);
+  const role = useAppStore((state) => state.operatorRole);
   return (
-    <Modal open={open} onClose={requestClose} title={operator || 'Operador'} description="Perfil de sesión" icon={UserCircle} size="max-w-lg">
+    <Modal open={open} onClose={requestClose} title={operator || 'Operador'} description={role ? `Perfil de sesión · ${ROLE_LABELS[role] || role}` : 'Perfil de sesión'} icon={UserCircle} size="max-w-lg">
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">

@@ -86,6 +86,11 @@ export const apiService = {
     return parseJson(res, 'No se pudo leer el perfil del operador.');
   },
 
+  getAuditLog: async (limit = 20) => {
+    const res = await fetchWithTimeout(`${API_URL}/audit?limit=${encodeURIComponent(limit)}`, { headers: getAuthHeaders(false) });
+    return parseJson(res, 'No se pudo leer la auditoría.');
+  },
+
   predict: async (landmarks) => {
     const res = await fetchWithTimeout(`${API_URL}/predict`, {
       method: 'POST',

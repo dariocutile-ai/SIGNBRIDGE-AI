@@ -3,6 +3,8 @@
 // Extraído de CameraPanel.jsx para mejorar mantenibilidad
 // ============================================================
 import { Cpu, Activity, Trash2 } from 'lucide-react';
+import { useCanAdminister } from '../../store/appStore';
+import { ADMIN_ONLY_HINT } from '../../utils/roles';
 
 const TrainMode = ({
   activeWorkflow,
@@ -26,6 +28,8 @@ const TrainMode = ({
   handleRollbackSequenceModel,
   handleDeleteSequence,
 }) => {
+  const canAdmin = useCanAdminister();
+
   if (activeWorkflow !== 'train' || kioskMode) return null;
 
   return (
@@ -43,7 +47,7 @@ const TrainMode = ({
             <option value="svm">SVM</option>
             <option value="mlp">MLP</option>
           </select>
-          <button onClick={handleTrainModel} disabled={!apiStatus || mode === 'CAPTURING'} className="rounded-xl bg-amber-500 px-4 py-3 font-black text-slate-950 disabled:opacity-40">
+          <button onClick={handleTrainModel} disabled={!apiStatus || mode === 'CAPTURING' || !canAdmin} title={canAdmin ? undefined : ADMIN_ONLY_HINT} className="rounded-xl bg-amber-500 px-4 py-3 font-black text-slate-950 disabled:opacity-40">
             Entrenar ahora
           </button>
         </div>
@@ -93,7 +97,8 @@ const TrainMode = ({
                     <button
                       type="button"
                       onClick={() => handleDeleteSequence(sequence)}
-                      disabled={Boolean(deletingSequenceId)}
+                      disabled={Boolean(deletingSequenceId) || !canAdmin}
+                      title={canAdmin ? undefined : ADMIN_ONLY_HINT}
                       aria-label={`Eliminar muestra de ${sequence.label}`}
                       className="flex shrink-0 items-center gap-1 rounded-lg border border-rose-400/25 px-2 py-1 text-rose-200 disabled:opacity-40"
                     >
@@ -110,7 +115,7 @@ const TrainMode = ({
               <button
                 type="button"
                 onClick={handleRollbackSequenceModel}
-                disabled={!apiStatus || isSequenceTraining || mode === 'CAPTURING' || mode === 'DYNAMIC_CAPTURE' || mode === 'SAVING'}
+                disabled={!canAdmin || !apiStatus || isSequenceTraining || mode === 'CAPTURING' || mode === 'DYNAMIC_CAPTURE' || mode === 'SAVING'}
                 className="rounded-xl border border-violet-300/40 px-4 py-3 text-sm font-black text-violet-100 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Volver a versión anterior
@@ -118,7 +123,7 @@ const TrainMode = ({
             )}
             <button
               onClick={handleTrainSequenceModel}
-              disabled={!apiStatus || !sequenceTrainingReady || isSequenceTraining || mode === 'CAPTURING' || mode === 'DYNAMIC_CAPTURE' || mode === 'SAVING'}
+              disabled={!canAdmin || !apiStatus || !sequenceTrainingReady || isSequenceTraining || mode === 'CAPTURING' || mode === 'DYNAMIC_CAPTURE' || mode === 'SAVING'}
               className="rounded-xl bg-violet-400 px-4 py-3 text-sm font-black text-slate-950 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {isSequenceTraining ? 'Validando y entrenando…' : sequenceModelStatus.model_ready ? 'Reentrenar modelo dinámico' : 'Entrenar modelo dinámico'}

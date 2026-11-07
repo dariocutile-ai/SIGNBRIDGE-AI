@@ -2,6 +2,8 @@ import { Activity, Brain, Database, Eye, Moon, MonitorCog, PlayCircle, SlidersHo
 import Modal from '../ui/Modal';
 import { useClosableModal } from '../ui/useClosableModal';
 import { useThemeStore } from '../store/themeStore';
+import { useCanAdminister } from '../store/appStore';
+import { ADMIN_ONLY_HINT } from '../utils/roles';
 
 const SETTINGS_SECTIONS = [
   {
@@ -134,7 +136,9 @@ const SettingsPanel = ({ settings, onChange, onClose, onAction }) => {
         type="button"
         aria-label={`Ejecutar: ${setting.label}`}
         onClick={() => onAction?.(setting.id)}
-        className={`rounded-xl px-3 py-2 text-sm font-black ${setting.danger ? 'bg-rose-500/15 text-rose-200 border border-rose-500/25' : 'bg-sky-500 text-slate-950'}`}
+        disabled={setting.id === 'clear_chat_memory' && !canAdmin}
+        title={setting.id === 'clear_chat_memory' && !canAdmin ? ADMIN_ONLY_HINT : undefined}
+        className={`rounded-xl px-3 py-2 text-sm font-black disabled:cursor-not-allowed disabled:opacity-40 ${setting.danger ? 'bg-rose-500/15 text-rose-200 border border-rose-500/25' : 'bg-sky-500 text-slate-950'}`}
       >
         Ejecutar
       </button>
@@ -142,6 +146,7 @@ const SettingsPanel = ({ settings, onChange, onClose, onAction }) => {
   };
 
   const { open, requestClose } = useClosableModal(onClose);
+  const canAdmin = useCanAdminister();
   const colorScheme = useThemeStore((state) => state.scheme);
   const setColorScheme = useThemeStore((state) => state.setScheme);
 
