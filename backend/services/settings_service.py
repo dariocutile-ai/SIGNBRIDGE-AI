@@ -25,6 +25,7 @@ DEFAULT_APP_SETTINGS = {
     "show_landmarks": True,
     "show_fps": False,
     "log_predictions": True,
+    "local_inference": False,
 }
 
 

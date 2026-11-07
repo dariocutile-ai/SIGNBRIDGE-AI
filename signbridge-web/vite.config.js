@@ -21,6 +21,7 @@ export default defineConfig(({ mode }) => {
       '@pixiv/three-vrm',
       'kalidokit',
       'recharts',
+      'onnxruntime-web/wasm',
       '@radix-ui/react-dialog',
       '@radix-ui/react-tooltip',
       '@tanstack/react-table',
@@ -63,7 +64,7 @@ export default defineConfig(({ mode }) => {
       },
       workbox: {
         cleanupOutdatedCaches: true,
-        globIgnores: ['mediapipe/wasm/*.wasm'],
+        globIgnores: ['mediapipe/wasm/*.wasm', 'ort/*.wasm', 'assets/ort-wasm*.wasm'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/ws\//],
         runtimeCaching: [

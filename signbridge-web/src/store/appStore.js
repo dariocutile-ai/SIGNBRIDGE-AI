@@ -23,6 +23,7 @@ export const DEFAULT_SETTINGS = {
   show_landmarks: true,
   show_fps: false,
   log_predictions: true,
+  local_inference: false,
 };
 
 export const useAppStore = create(

@@ -51,6 +51,7 @@ const SETTINGS_SECTIONS = [
     icon: MonitorCog,
     settings: [
       { id: 'idle_timeout', label: 'Tiempo de suspensión', type: 'select', options: [{ label: '30 segundos', value: 30000 }, { label: '1 minuto', value: 60000 }, { label: '5 minutos', value: 300000 }, { label: 'Nunca', value: 0 }] },
+      { id: 'local_inference', label: 'Reconocer señas en este equipo', description: 'Ejecuta el modelo en el navegador: los landmarks no salen del equipo y funciona con menos latencia. Si falla, se usa el servidor.', type: 'toggle' },
       { id: 'auto_send_buffer', label: 'Envío automático de señas', type: 'toggle' },
       { id: 'show_landmarks', label: 'Mostrar esqueleto de mano', type: 'toggle' },
       { id: 'show_fps', label: 'Mostrar FPS y telemetría', type: 'toggle' },

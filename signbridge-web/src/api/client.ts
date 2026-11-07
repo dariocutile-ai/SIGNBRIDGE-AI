@@ -3,6 +3,8 @@
 import { apiRequest } from '../services/api';
 import type {
   AuditResponse,
+  BrowserModelStatus,
+  PredictionRecordRequest,
   AvatarClip,
   AvatarClipList,
   AvatarClipRequest,
@@ -14,6 +16,12 @@ import type {
 const json = (body: unknown): { body: string } => ({ body: JSON.stringify(body) });
 
 export const typedApi = {
+  getBrowserModel: (): Promise<BrowserModelStatus> =>
+    apiRequest('/model/browser', { timeoutMs: 60_000, errorMessage: 'No se pudo consultar el modelo del navegador.' }),
+
+  recordPrediction: (record: PredictionRecordRequest): Promise<unknown> =>
+    apiRequest('/predictions/record', { method: 'POST', ...json(record), errorMessage: 'No se pudo registrar la predicción.' }),
+
   getAvatarClips: (): Promise<AvatarClipList> =>
     apiRequest('/avatar/clips', { errorMessage: 'No se pudieron leer las señas del avatar.' }),
 

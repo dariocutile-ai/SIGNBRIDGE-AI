@@ -294,6 +294,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/model/browser": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Browser Model Status
+         * @description Información del modelo ONNX del navegador; lo exporta (o actualiza) si hace falta.
+         */
+        get: operations["browser_model_status_api_model_browser_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/model/browser/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Browser Model File */
+        get: operations["browser_model_file_api_model_browser_file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/model/metrics": {
         parameters: {
             query?: never;
@@ -356,6 +393,26 @@ export interface paths {
         put?: never;
         /** Predict Sign */
         post: operations["predict_sign_api_predict_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/predictions/record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Browser Prediction
+         * @description Guarda solo etiqueta, confianza y tiempo de una predicción local, para que el panel siga mostrando actividad.
+         */
+        post: operations["record_browser_prediction_api_predictions_record_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1202,6 +1259,35 @@ export interface components {
             /** Validated By */
             validated_by: string;
         };
+        /** BrowserModelInfoOut */
+        BrowserModelInfoOut: {
+            /** Algorithm */
+            algorithm: string;
+            /** Classes */
+            classes: string[];
+            /** Confidence Threshold */
+            confidence_threshold: number;
+            /** Features */
+            features: number;
+            /** Generated At */
+            generated_at: string;
+            /** Min Nonzero Values */
+            min_nonzero_values: number;
+            /** Sha256 */
+            sha256: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Source Sha256 */
+            source_sha256: string;
+        };
+        /** BrowserModelStatus */
+        BrowserModelStatus: {
+            /** Available */
+            available: boolean;
+            info?: components["schemas"]["BrowserModelInfoOut"] | null;
+            /** Reason */
+            reason?: string | null;
+        };
         /** CaptureData */
         CaptureData: {
             /** Label */
@@ -1244,6 +1330,18 @@ export interface components {
         LandmarksRequest: {
             /** Landmarks */
             landmarks: number[];
+        };
+        /**
+         * PredictionRecord
+         * @description Resultado de una predicción hecha en el navegador (sin landmarks): solo etiqueta, confianza y tiempo.
+         */
+        PredictionRecord: {
+            /** Inference Ms */
+            inference_ms: number;
+            /** Prediction */
+            prediction?: string | null;
+            /** Probability */
+            probability: number;
         };
         /** SignBufferData */
         SignBufferData: {
@@ -1948,6 +2046,68 @@ export interface operations {
             };
         };
     };
+    browser_model_status_api_model_browser_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserModelStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    browser_model_file_api_model_browser_file_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     model_metrics_api_model_metrics_get: {
         parameters: {
             query?: never;
@@ -2068,6 +2228,39 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_browser_prediction_api_predictions_record_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PredictionRecord"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -53,5 +53,8 @@ Al abrir el WebSocket, el cliente ofrece los subprotocolos `signbridge.jwt` y el
 | `GET /api/train/runs?limit=` | cualquiera | Historial permanente de entrenamientos (`training_runs`) para comparar versiones |
 | `GET/POST /api/avatar/clips`, `POST …/{id}/validate`, `DELETE …/{id}` | ver `docs/AVATAR.md` | Biblioteca de señas del avatar |
 | `GET /api/audit` | admin | Bitácora de auditoría |
+| `GET /api/model/browser` | cualquiera | Estado y metadatos (huella SHA-256, clases, umbral) del modelo ONNX para el navegador |
+| `GET /api/model/browser/file` | cualquiera | Descarga del `.onnx` con `ETag` (la huella); solo modelos de scikit-learn |
+| `POST /api/predictions/record` | operador | Registra una predicción local: solo etiqueta, confianza y tiempo (rechaza campos extra, p. ej. landmarks) |
 
 `POST /api/train` (síncrono) se mantiene por compatibilidad.

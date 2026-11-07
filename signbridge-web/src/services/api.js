@@ -54,6 +54,18 @@ export const apiRequest = async (path, { method = 'GET', body, timeoutMs, errorM
   return parseJson(res, errorMessage);
 };
 
+/**
+ * Descarga un recurso binario (p. ej. el modelo ONNX) con la sesión actual.
+ * @param {string} path ruta relativa a /api
+ * @param {{timeoutMs?: number, errorMessage?: string}} [options]
+ * @returns {Promise<ArrayBuffer>}
+ */
+export const apiFetchBuffer = async (path, { timeoutMs = 60000, errorMessage = 'No se pudo descargar el recurso.' } = {}) => {
+  const res = await fetchWithTimeout(`${API_URL}${path}`, { headers: getAuthHeaders(false) }, timeoutMs);
+  if (!res.ok) throw new Error(errorMessage);
+  return res.arrayBuffer();
+};
+
 const wsBase = () => API_BASE.replace(/^http/i, 'ws');
 const createAuthenticatedSocket = (path) => {
   const token = getToken();

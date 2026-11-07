@@ -8,6 +8,9 @@ import { apiService } from '../services/api';
 import { avatarBus } from '../avatar/avatarBus';
 import { queryClient } from '../api/queryClient';
 import { runTrainingJob } from '../api/trainingJob';
+import { typedApi } from '../api/client';
+import { loadLocalModel } from '../inference/localModel';
+import { createPredictionRecorder } from '../inference/predictionRecorder';
 import { utils } from '../utils/helpers';
 
 // ── Subcomponentes extraídos ──────────────────────────────────
@@ -164,6 +167,9 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, scriptsError, o
   const wsStartRef = useRef(0);
   const wsReconnectTimerRef = useRef(null);
   const processPredictionResultRef = useRef(null);
+  const localModelRef = useRef(null);
+  const logPredictionsRef = useRef(true);
+  const predictionRecorderRef = useRef(null);
   
   const lastPredictTime = useRef(0);
   const inferenceInFlightRef = useRef(false);
@@ -640,6 +646,34 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, scriptsError, o
     processPredictionResultRef.current = processPredictionResult;
   }, [processPredictionResult]);
 
+  // ── Modelo local (ONNX en el navegador) ─────────────────────
+  const localInference = Boolean(settings.local_inference);
+  useEffect(() => {
+    logPredictionsRef.current = settings.log_predictions !== false;
+  }, [settings.log_predictions]);
+
+  useEffect(() => {
+    localModelRef.current = null;
+    if (!localInference || !apiStatus) return undefined;
+    let cancelled = false;
+    predictionRecorderRef.current = createPredictionRecorder((record) => typedApi.recordPrediction(record));
+    loadLocalModel()
+      .then((model) => {
+        if (cancelled) return;
+        localModelRef.current = model;
+        toast.success('Reconocimiento en este equipo activado.');
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        console.warn('Modelo local no disponible; se usa el servidor.', error);
+        toast.info(`Se usa el servidor: ${error.message || 'el modelo local no está disponible.'}`);
+      });
+    return () => {
+      cancelled = true;
+      localModelRef.current = null;
+    };
+  }, [localInference, apiStatus]);
+
   // ── Limpieza de timers ──────────────────────────────────────
   useEffect(() => () => {
     if (wordTimeoutRef.current) clearTimeout(wordTimeoutRef.current);
@@ -886,7 +920,20 @@ const CameraPanel = ({ onSignDetected, apiStatus, scriptsLoaded, scriptsError, o
         lastPredictTime.current = now;
         const startInference = performance.now();
         inferenceInFlightRef.current = true;
-        if (wsRef.current?.readyState === WebSocket.OPEN) {
+        const localModel = localModelRef.current;
+        if (localModel) {
+          localModel.predict(flatLandmarks)
+            .then((result) => {
+              processPredictionResult({ prediction: result.prediction, probability: result.probability }, currentMode, startInference);
+              if (logPredictionsRef.current) predictionRecorderRef.current?.record(result.prediction, result.probability, result.inferenceMs);
+            })
+            .catch((error) => {
+              // Si el modelo local falla se vuelve al servidor en la siguiente lectura.
+              console.warn('Falló el modelo local; se usa el servidor.', error);
+              localModelRef.current = null;
+            })
+            .finally(() => { inferenceInFlightRef.current = false; });
+        } else if (wsRef.current?.readyState === WebSocket.OPEN) {
           wsModeRef.current = currentMode;
           wsStartRef.current = startInference;
           wsRef.current.send(JSON.stringify({ landmarks: flatLandmarks }));

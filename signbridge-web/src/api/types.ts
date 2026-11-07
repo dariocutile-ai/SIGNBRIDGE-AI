@@ -15,5 +15,9 @@ export type TrainingRunList = Schemas['TrainingRunList'];
 export type AuditEntry = Schemas['AuditEntryOut'];
 export type AuditResponse = Schemas['AuditResponse'];
 
+export type BrowserModelInfo = Schemas['BrowserModelInfoOut'];
+export type BrowserModelStatus = Schemas['BrowserModelStatus'];
+export type PredictionRecordRequest = Schemas['PredictionRecord'];
+
 export type TrainingStatus = TrainingJob['status'];
 export type ClipStatus = AvatarClip['status'];

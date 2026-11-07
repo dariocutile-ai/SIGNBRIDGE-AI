@@ -16,6 +16,10 @@
 - La aplicación no define una caducidad automática de capturas. Permanecen en SQLite hasta que el operador elimina cada secuencia. Esa eliminación también invalida el modelo derivado y elimina su historial de rollback. Los respaldos del sistema operativo deben incluirse en la política de retención local.
 - El código de participante se necesita en el formulario y la solicitud para obtener el HMAC, pero no se guarda como texto ni se incluye en los mensajes de log de captura. La etiqueta de la seña y los metadatos enumerados arriba sí quedan visibles en SQLite.
 
+## Reconocimiento en este equipo
+
+Con el ajuste «Reconocer señas en este equipo», los landmarks se evalúan en el navegador y no se envían al servidor para predecir. Si el registro de predicciones está activo, solo se envían la etiqueta, la confianza y el tiempo de inferencia (el servidor rechaza cualquier otro campo).
+
 ## Recomendaciones de operación
 
 - Informar a cada usuario antes de activar cámara, captura o proveedores externos.

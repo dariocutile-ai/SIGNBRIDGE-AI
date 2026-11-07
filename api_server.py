@@ -15,6 +15,7 @@ from backend.api.endpoints.ai import router as ai_endpoints
 from backend.api.endpoints.audit import router as audit_endpoints
 from backend.api.endpoints.auth import router as auth_endpoints
 from backend.api.endpoints.avatar import router as avatar_endpoints
+from backend.api.endpoints.browser_model import router as browser_model_endpoints
 from backend.api.endpoints.capture import router as capture_endpoints
 from backend.api.endpoints.dictionary import router as dictionary_endpoints
 from backend.api.endpoints.nlp import router as nlp_endpoints
@@ -72,6 +73,7 @@ async def add_security_headers(request: Request, call_next):
 
 app.include_router(auth_endpoints)
 app.include_router(audit_endpoints)
+app.include_router(browser_model_endpoints)
 app.include_router(avatar_endpoints)
 app.include_router(status_endpoints)
 app.include_router(dictionary_endpoints)

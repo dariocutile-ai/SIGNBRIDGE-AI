@@ -4,6 +4,7 @@ Configuración, rutas de datos, servicios singleton, autenticación JWT y utilid
 Se importa una sola vez; los routers y api_server.py leen de aquí en lugar de definirlo
 cada uno por su cuenta.
 """
+import hashlib
 import json
 import logging
 import os
@@ -321,6 +322,7 @@ def require_operator_token(
     raise HTTPException(status_code=401, detail="Token de operador invalido o expirado.")
 
 from backend.security.roles import load_operator_roles, role_allows  # noqa: E402
+from backend.services.onnx_export import BrowserModelInfo, export_model_to_onnx, read_browser_model_info  # noqa: E402
 from backend.services.training_jobs import TrainingJobManager  # noqa: E402
 
 OPERATOR_ROLES = load_operator_roles(os.getenv("SIGNBRIDGE_OPERATOR_ROLES"), OPERATOR_HASHES.keys())
@@ -363,9 +365,40 @@ def require_role(minimum: str):
     return dependency
 
 
+BROWSER_MODEL_DIR = BASE_DIR / "browser_model"
+
+
+def _file_sha256(*paths: Path) -> str:
+    digest = hashlib.sha256()
+    for path in paths:
+        if path.is_file():
+            digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+def refresh_browser_model() -> BrowserModelInfo | None:
+    """Exporta el modelo activo a ONNX si no existe o quedó desactualizado. Nunca lanza: devuelve None si no se puede."""
+    try:
+        if not predictor.is_ready() or predictor.model_backend != "sklearn" or not predictor.expected_features:
+            return None
+        source = _file_sha256(MODEL_FILE, SCALER_FILE)
+        current = read_browser_model_info(BROWSER_MODEL_DIR)
+        if current and current.source_sha256 == source:
+            return current
+        algorithm = str(read_model_info().get("algorithm") or "unknown")
+        return export_model_to_onnx(
+            predictor.model, predictor.scaler, int(predictor.expected_features), BROWSER_MODEL_DIR,
+            source_sha256=source, algorithm=algorithm,
+        )
+    except Exception as exc:  # exportar es opcional: el reconocimiento por servidor sigue funcionando
+        logger.warning("No se pudo exportar el modelo al navegador: %s", exc)
+        return None
+
+
 def _after_training_success() -> dict:
     """Recarga el modelo y devuelve solo el resumen de métricas (no la matriz de confusión completa)."""
     predictor.reload()
+    refresh_browser_model()
     info = read_model_info()
     keys = ("processed_samples", "classes", "accuracy_percent", "evaluation_status", "evaluation_method")
     return {key: info.get(key) for key in keys}

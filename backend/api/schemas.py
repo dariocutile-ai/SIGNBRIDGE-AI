@@ -206,3 +206,31 @@ class AuditEntryOut(BaseModel):
 class AuditResponse(BaseModel):
     schema_version: int
     entries: list[AuditEntryOut]
+
+
+class PredictionRecord(BaseModel):
+    """Resultado de una predicción hecha en el navegador (sin landmarks): solo etiqueta, confianza y tiempo."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    prediction: str | None = Field(default=None, max_length=80)
+    probability: float = Field(ge=0, le=1)
+    inference_ms: float = Field(ge=0, le=5000)
+
+
+class BrowserModelInfoOut(BaseModel):
+    sha256: str
+    size_bytes: int
+    features: int
+    classes: list[str]
+    algorithm: str
+    source_sha256: str
+    generated_at: str
+    confidence_threshold: float
+    min_nonzero_values: int
+
+
+class BrowserModelStatus(BaseModel):
+    available: bool
+    reason: str | None = None
+    info: BrowserModelInfoOut | None = None

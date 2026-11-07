@@ -28,3 +28,7 @@ El service worker usa `NetworkOnly` para rutas `/api/` y cachea por separado ass
 ## Contrato de la API y tipos del frontend
 
 El backend es la fuente de verdad: los modelos Pydantic de `backend/api/schemas.py` (incluidos los de respuesta) se publican en el esquema OpenAPI. `npm run api:types` (en `signbridge-web`) exporta ese esquema (`scripts/export_openapi.py`) y genera `src/api/schema.d.ts`; `src/api/types.ts` expone alias legibles y `src/api/client.ts` el cliente tipado. La integración continua regenera los tipos y falla si no coinciden con lo versionado. El resto del frontend (JavaScript) se migra a TypeScript módulo a módulo: `npm run typecheck` revisa solo los `.ts`.
+
+## Reconocimiento en el navegador
+
+Cuando el modelo activo es de scikit-learn, `refresh_browser_model()` (en `backend/core/runtime.py`) lo exporta a ONNX con `skl2onnx` (`backend/services/onnx_export.py`) después de cada entrenamiento o al detectar un cambio en el modelo (huella del `.pkl` y del escalador). El archivo incluye el escalador, así que el navegador entrega los landmarks sin tratar. Con el ajuste `local_inference`, `src/inference/localModel.ts` descarga el modelo, comprueba su SHA-256, lo guarda en Cache Storage y ejecuta ONNX Runtime Web (solo WASM, servido desde `public/ort`, sin CDN) con las mismas reglas que el servidor (mínimo de valores no nulos y umbral de confianza). Si algo falla, la cámara vuelve al servidor. Los modelos de TensorFlow no se exportan. El binario WASM (~15 MB) no se precachea en la PWA: se descarga al activar el ajuste.

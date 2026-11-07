@@ -528,6 +528,96 @@
         "title": "AvatarClipValidation",
         "type": "object"
       },
+      "BrowserModelInfoOut": {
+        "properties": {
+          "algorithm": {
+            "title": "Algorithm",
+            "type": "string"
+          },
+          "classes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Classes",
+            "type": "array"
+          },
+          "confidence_threshold": {
+            "title": "Confidence Threshold",
+            "type": "number"
+          },
+          "features": {
+            "title": "Features",
+            "type": "integer"
+          },
+          "generated_at": {
+            "title": "Generated At",
+            "type": "string"
+          },
+          "min_nonzero_values": {
+            "title": "Min Nonzero Values",
+            "type": "integer"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "source_sha256": {
+            "title": "Source Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sha256",
+          "size_bytes",
+          "features",
+          "classes",
+          "algorithm",
+          "source_sha256",
+          "generated_at",
+          "confidence_threshold",
+          "min_nonzero_values"
+        ],
+        "title": "BrowserModelInfoOut",
+        "type": "object"
+      },
+      "BrowserModelStatus": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "info": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrowserModelInfoOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "available"
+        ],
+        "title": "BrowserModelStatus",
+        "type": "object"
+      },
       "CaptureData": {
         "properties": {
           "label": {
@@ -678,6 +768,42 @@
           "landmarks"
         ],
         "title": "LandmarksRequest",
+        "type": "object"
+      },
+      "PredictionRecord": {
+        "additionalProperties": false,
+        "description": "Resultado de una predicción hecha en el navegador (sin landmarks): solo etiqueta, confianza y tiempo.",
+        "properties": {
+          "inference_ms": {
+            "maximum": 5000.0,
+            "minimum": 0.0,
+            "title": "Inference Ms",
+            "type": "number"
+          },
+          "prediction": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prediction"
+          },
+          "probability": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Probability",
+            "type": "number"
+          }
+        },
+        "required": [
+          "probability",
+          "inference_ms"
+        ],
+        "title": "PredictionRecord",
         "type": "object"
       },
       "SignBufferData": {
@@ -2075,6 +2201,107 @@
         "summary": "Read Root"
       }
     },
+    "/api/model/browser": {
+      "get": {
+        "description": "Información del modelo ONNX del navegador; lo exporta (o actualiza) si hace falta.",
+        "operationId": "browser_model_status_api_model_browser_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserModelStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Browser Model Status"
+      }
+    },
+    "/api/model/browser/file": {
+      "get": {
+        "operationId": "browser_model_file_api_model_browser_file_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Browser Model File"
+      }
+    },
     "/api/model/metrics": {
       "get": {
         "operationId": "model_metrics_api_model_metrics_get",
@@ -2289,6 +2516,61 @@
           }
         ],
         "summary": "Predict Sign"
+      }
+    },
+    "/api/predictions/record": {
+      "post": {
+        "description": "Guarda solo etiqueta, confianza y tiempo de una predicción local, para que el panel siga mostrando actividad.",
+        "operationId": "record_browser_prediction_api_predictions_record_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PredictionRecord"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Record Browser Prediction"
       }
     },
     "/api/reset": {

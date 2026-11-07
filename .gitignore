@@ -75,3 +75,5 @@ signbridge-web/public/models/*.task.tmp
 # Playwright
 signbridge-web/test-results/
 signbridge-web/playwright-report/
+signbridge-web/public/ort/
+browser_model/

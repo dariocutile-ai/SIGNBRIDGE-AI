@@ -17,3 +17,5 @@ pandas>=2.0.3
 numpy>=1.24.0,<2.0.0
 protobuf>=4.25.8,<5.0.0
 tensorflow>=2.16.1,<2.17.0
+skl2onnx>=1.17.0  # exportar el modelo a ONNX para ejecutarlo en el navegador
+onnx>=1.16.0
