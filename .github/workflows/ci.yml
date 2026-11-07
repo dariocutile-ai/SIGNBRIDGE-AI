@@ -36,6 +36,7 @@ jobs:
           cache-dependency-path: signbridge-web/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - run: npm run typecheck
       - run: npm test
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run build
@@ -69,3 +70,24 @@ jobs:
             signbridge-web/playwright-report
             signbridge-web/test-results
           retention-days: 7
+
+  api-types:
+    # Los tipos de TypeScript se generan desde el esquema OpenAPI del backend; deben estar al día.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: signbridge-web/package-lock.json
+      - run: npm ci
+        working-directory: signbridge-web
+      - run: npm run api:types
+        working-directory: signbridge-web
+      - run: git diff --exit-code -- signbridge-web/src/api

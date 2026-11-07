@@ -42,6 +42,18 @@ const parseJson = async (res, fallbackMessage) => {
   return data;
 };
 
+/**
+ * Petición JSON a la API con sesión, tiempo máximo y mensajes de error del servidor.
+ * @template T
+ * @param {string} path ruta relativa a /api (p. ej. '/audit')
+ * @param {{method?: string, body?: string, timeoutMs?: number, errorMessage?: string}} [options]
+ * @returns {Promise<T>}
+ */
+export const apiRequest = async (path, { method = 'GET', body, timeoutMs, errorMessage = 'No se pudo completar la solicitud.' } = {}) => {
+  const res = await fetchWithTimeout(`${API_URL}${path}`, { method, headers: getAuthHeaders(body !== undefined), body }, timeoutMs);
+  return parseJson(res, errorMessage);
+};
+
 const wsBase = () => API_BASE.replace(/^http/i, 'ws');
 const createAuthenticatedSocket = (path) => {
   const token = getToken();

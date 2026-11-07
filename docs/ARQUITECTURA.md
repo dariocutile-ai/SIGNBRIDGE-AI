@@ -24,3 +24,7 @@ El flujo por fotograma clasifica una seña aislada. La estabilización y el buff
 El flujo temporal usa landmarks locales de manos, postura y rostro. Los grupos de desarrollo y prueba final se guardan dentro del payload cifrado, sin añadir columnas a SQLite. La validación leave-one-participant-out usa solo desarrollo; el candidato final se ajusta solo con desarrollo y se comprueba con firmantes reservados. El conjunto actual no tiene una cohorte de prueba independiente, por lo que no permite activar un candidato nuevo.
 
 El service worker usa `NetworkOnly` para rutas `/api/` y cachea por separado assets estáticos y archivos locales de MediaPipe. El video no se envía ni se persiste; las peticiones de captura contienen landmarks.
+
+## Contrato de la API y tipos del frontend
+
+El backend es la fuente de verdad: los modelos Pydantic de `backend/api/schemas.py` (incluidos los de respuesta) se publican en el esquema OpenAPI. `npm run api:types` (en `signbridge-web`) exporta ese esquema (`scripts/export_openapi.py`) y genera `src/api/schema.d.ts`; `src/api/types.ts` expone alias legibles y `src/api/client.ts` el cliente tipado. La integración continua regenera los tipos y falla si no coinciden con lo versionado. El resto del frontend (JavaScript) se migra a TypeScript módulo a módulo: `npm run typecheck` revisa solo los `.ts`.

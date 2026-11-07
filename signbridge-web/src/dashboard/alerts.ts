@@ -1,6 +1,26 @@
 // Avisos inteligentes del panel. Todo se deriva de métricas reales; si falta un dato, no se emite aviso.
 
-const SEVERITY_ORDER = { bad: 0, warn: 1, good: 2, info: 3 };
+export type Severity = 'bad' | 'warn' | 'good' | 'info';
+
+export interface Alert {
+  id: string;
+  severity: Severity;
+  title: string;
+  detail: string;
+}
+
+export interface AlertInput {
+  modelAvailable: boolean;
+  modelVerified: boolean;
+  cpu?: number | null;
+  ram?: number | null;
+  latencyMs?: number | null;
+  confidenceAvg?: number | null;
+  totalPredictions?: number;
+  configuredProviders?: number;
+}
+
+const SEVERITY_ORDER: Record<Severity, number> = { bad: 0, warn: 1, good: 2, info: 3 };
 
 /**
  * @param {object} input
@@ -23,9 +43,9 @@ export const buildAlerts = ({
   confidenceAvg = null,
   totalPredictions = 0,
   configuredProviders = 0,
-}) => {
-  const alerts = [];
-  const known = (value) => value != null && Number.isFinite(Number(value));
+}: AlertInput): Alert[] => {
+  const alerts: Alert[] = [];
+  const known = (value: number | null | undefined): value is number => value != null && Number.isFinite(Number(value));
 
   if (!modelAvailable) {
     alerts.push({ id: 'no-model', severity: 'bad', title: 'No hay modelo entrenado', detail: 'Captura señas y entrena un modelo para activar el reconocimiento.' });

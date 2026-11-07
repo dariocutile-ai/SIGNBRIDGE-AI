@@ -1,14 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
 import { pollTrainingJob } from './trainingJob';
+import type { TrainingJob, TrainingStatus } from './types';
 
-const job = (status, extra = {}) => ({ id: 'j1', status, message: '', ...extra });
+const job = (status: TrainingStatus, extra: Partial<TrainingJob> = {}): TrainingJob => ({
+  id: 'j1',
+  algorithm: 'random_forest',
+  status,
+  requested_by: 'admin',
+  created_at: '2026-11-07T10:00:00+00:00',
+  message: '',
+  ...extra,
+});
 const noSleep = () => Promise.resolve();
 
 describe('pollTrainingJob', () => {
   it('espera hasta que el trabajo termina y avisa de cada estado', async () => {
     const states = [job('queued'), job('running'), job('running'), job('succeeded', { message: 'Listo' })];
-    const getJob = vi.fn(async () => states.shift());
-    const seen = [];
+    const getJob = vi.fn(async () => states.shift() as TrainingJob);
+    const seen: TrainingStatus[] = [];
     const result = await pollTrainingJob(getJob, 'j1', { sleep: noSleep, onUpdate: (j) => seen.push(j.status) });
     expect(result.message).toBe('Listo');
     expect(seen).toEqual(['queued', 'running', 'running', 'succeeded']);

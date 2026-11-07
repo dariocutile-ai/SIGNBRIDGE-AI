@@ -119,3 +119,90 @@ class AvatarClipValidation(BaseModel):
 
     validated_by: str = Field(min_length=3, max_length=80)
     note: str | None = Field(default=None, max_length=200)
+
+
+# ---------------------------------------------------------------- modelos de respuesta
+# Declararlos hace que OpenAPI describa las respuestas y que el frontend genere sus tipos desde ellas.
+class AvatarClipOut(BaseModel):
+    id: str
+    gloss: str
+    label: str | None = None
+    status: Literal["draft", "validated"]
+    duration: float
+    fps: float
+    frames: int
+    signer_code: str | None = None
+    created_by: str
+    created_at: str
+    validated_by: str | None = None
+    validated_at: str | None = None
+    validation_note: str | None = None
+    keys: list[AvatarClipKey]
+
+
+class AvatarClipList(BaseModel):
+    clips: list[AvatarClipOut]
+
+
+class TrainingMetricsOut(BaseModel):
+    processed_samples: int | None = None
+    classes: list[str] | None = None
+    accuracy_percent: float | None = None
+    evaluation_status: str | None = None
+    evaluation_method: str | None = None
+
+
+class TrainingJobOut(BaseModel):
+    id: str
+    algorithm: str
+    status: Literal["queued", "running", "succeeded", "failed"]
+    requested_by: str
+    created_at: str
+    started_at: str | None = None
+    finished_at: str | None = None
+    duration_s: float | None = None
+    message: str
+    metrics: TrainingMetricsOut | None = None
+
+
+class TrainingJobList(BaseModel):
+    jobs: list[TrainingJobOut]
+    active: TrainingJobOut | None = None
+
+
+class TrainingRunOut(BaseModel):
+    id: str
+    algorithm: str
+    status: str
+    requested_by: str | None = None
+    created_at: str
+    started_at: str | None = None
+    finished_at: str | None = None
+    duration_s: float | None = None
+    samples: int | None = None
+    classes: int | None = None
+    accuracy: float | None = None
+    evaluation_status: str | None = None
+    evaluation_method: str | None = None
+    message: str | None = None
+
+
+class TrainingRunList(BaseModel):
+    runs: list[TrainingRunOut]
+
+
+class AuditEntryOut(BaseModel):
+    id: int
+    created_at: str
+    actor: str
+    role: str | None = None
+    action: str
+    outcome: str
+    target: str | None = None
+    ip: str | None = None
+    detail: str | None = None
+
+
+class AuditResponse(BaseModel):
+    schema_version: int
+    entries: list[AuditEntryOut]

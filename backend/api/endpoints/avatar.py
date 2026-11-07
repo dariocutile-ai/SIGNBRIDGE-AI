@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from backend.api.schemas import AvatarClipData, AvatarClipValidation
+from backend.api.schemas import AvatarClipData, AvatarClipList, AvatarClipValidation
 from backend.core.runtime import audit, limiter, require_operator_token, require_role, sqlite_store
 
 router = APIRouter()
@@ -12,7 +12,7 @@ router = APIRouter()
 MAX_PAYLOAD_BYTES = 400_000
 
 
-@router.get("/api/avatar/clips")
+@router.get("/api/avatar/clips", response_model=AvatarClipList)
 def list_avatar_clips(_: str = Depends(require_operator_token)):
     return {"clips": sqlite_store.list_avatar_clips()}
 

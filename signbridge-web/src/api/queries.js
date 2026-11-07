@@ -1,5 +1,6 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiService } from '../services/api';
+import { typedApi } from './client';
 import { registerClips } from '../avatar/clips';
 
 export const DASHBOARD_REFRESH_MS = 8_000;
@@ -36,12 +37,12 @@ export const useDashboardQueries = (isAdmin) => {
       { queryKey: ['stats', 'model'], queryFn: () => apiService.getModelStats(), ...common },
       { queryKey: ['ai', 'status'], queryFn: () => apiService.getAIStatus().catch(() => null), ...common },
       { queryKey: ['system', 'metrics'], queryFn: () => apiService.getSystemMetrics().catch(() => null), ...common },
-      { queryKey: ['audit', 20], queryFn: () => apiService.getAuditLog(20), enabled: isAdmin, retry: false, ...common },
-      { queryKey: ['training', 'runs'], queryFn: () => apiService.getTrainingRuns(12), ...common },
+      { queryKey: ['audit', 20], queryFn: () => typedApi.getAuditLog(20), enabled: isAdmin, retry: false, ...common },
+      { queryKey: ['training', 'runs'], queryFn: () => typedApi.getTrainingRuns(12), ...common },
       // Mientras haya un entrenamiento en curso se consulta cada 2 s; si no, con el ritmo normal.
       {
         queryKey: ['training', 'jobs'],
-        queryFn: () => apiService.getTrainingJobs(),
+        queryFn: () => typedApi.getTrainingJobs(),
         staleTime: 0,
         refetchInterval: (query) => (query.state.data?.active ? 2_000 : DASHBOARD_REFRESH_MS),
       },
@@ -73,7 +74,7 @@ export const AVATAR_CLIPS_KEY = ['avatar', 'clips'];
 export const useAvatarClipsQuery = () => useQuery({
   queryKey: AVATAR_CLIPS_KEY,
   queryFn: async () => {
-    const { clips } = await apiService.getAvatarClips();
+    const { clips } = await typedApi.getAvatarClips();
     registerClips(clips);
     return clips;
   },
@@ -84,8 +85,8 @@ export const useAvatarClipMutations = () => {
   const client = useQueryClient();
   const refresh = () => client.invalidateQueries({ queryKey: AVATAR_CLIPS_KEY });
   return {
-    save: useMutation({ mutationFn: (request) => apiService.createAvatarClip(request), onSuccess: refresh }),
-    validate: useMutation({ mutationFn: ({ id, name, note }) => apiService.validateAvatarClip(id, name, note), onSuccess: refresh }),
-    remove: useMutation({ mutationFn: (id) => apiService.deleteAvatarClip(id), onSuccess: refresh }),
+    save: useMutation({ mutationFn: (request) => typedApi.createAvatarClip(request), onSuccess: refresh }),
+    validate: useMutation({ mutationFn: ({ id, name, note }) => typedApi.validateAvatarClip(id, name, note ?? null), onSuccess: refresh }),
+    remove: useMutation({ mutationFn: (id) => typedApi.deleteAvatarClip(id), onSuccess: refresh }),
   };
 };
