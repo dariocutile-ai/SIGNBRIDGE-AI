@@ -11,6 +11,19 @@ import AppErrorBoundary from './components/AppErrorBoundary.jsx'
 
 window.__signBridgeStopStartupDiagnostics?.();
 
+// En desarrollo no debe haber service worker: uno registrado por una compilación anterior seguiría sirviendo
+// la versión vieja (y textos desactualizados). Se elimina junto con sus cachés y se recarga una sola vez.
+if (import.meta.env.DEV && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.getRegistrations().then(async (registrations) => {
+    if (!registrations.length) return;
+    await Promise.all(registrations.map((registration) => registration.unregister()));
+    if (typeof caches !== 'undefined') {
+      await Promise.all((await caches.keys()).filter((name) => !name.startsWith('signbridge-browser-model')).map((name) => caches.delete(name)));
+    }
+    window.location.reload();
+  }).catch(() => undefined);
+}
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
